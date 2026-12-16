@@ -1,0 +1,231 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { router, useForm, usePage } from '@inertiajs/vue3';
+import ProLayout from '@/layouts/ProLayout.vue';
+import PatientForm from '@/components/PatientForm.vue';
+import PeriodCard from '@/components/PeriodCard.vue';
+import WeightChart from '@/components/WeightChart.vue';
+import { fmtDate, fmtDelta, fmtNum, EVENT_LABELS } from '@/lib/format';
+import { online } from '@/lib/online';
+
+const props = defineProps<{ tab: string; patient: any; therapies: any[]; timeline: any; labReports: any[]; labTests: any[]; documents: any; portal: any }>();
+const page = usePage<any>();
+const tabs = [
+    { key: 'controlli', label: 'Controlli' }, { key: 'profilo', label: 'Profilo' }, { key: 'esami', label: 'Esami' },
+    { key: 'documenti', label: 'Documenti' }, { key: 'portale', label: 'Portale' },
+];
+const current = ref(tabs.some((t) => t.key === props.tab) ? props.tab : 'controlli');
+const select = (k: string) => {
+    current.value = k;
+    history.replaceState(history.state, '', `?tab=${k}`);
+};
+const last = computed(() => props.timeline.visits[0] ?? null);
+const result = computed(() => page.props.flash?.result);
+
+// Correzione peso
+const correcting = ref<number | null>(null);
+const corr = useForm({ weight_kg: '', reason: '' });
+const startCorrect = (v: any) => { correcting.value = v.id; corr.weight_kg = String(v.weight_kg).replace('.', ','); corr.reason = ''; };
+
+// Terapie
+const th = useForm({ name: '', dose: '', frequency: '', starts_on: '', ends_on: '', notes: '' });
+
+// Esami
+const lab = useForm({ collected_on: '', laboratory: '', notes: '', results: [] as any[] });
+const resetLab = () => { lab.results = props.labTests.map((t) => ({ lab_test_id: t.id, value: '', unit: t.default_unit ?? '', reference_range: '' })); };
+resetLab();
+const testById = (id: number) => props.labTests.find((t) => t.id === id);
+const compareCodes = computed(() => {
+    const codes = new Set<string>();
+    props.labReports.forEach((r) => r.results.forEach((x: any) => codes.add(x.test_code)));
+    return [...codes];
+});
+const cell = (r: any, code: string) => r.results.find((x: any) => x.test_code === code);
+
+// Documenti
+const ack = useForm({ document_version_id: props.documents.versions[0]?.id ?? '', explained_at: new Date().toISOString().slice(0, 10), mode: 'consegna_spiegazione' });
+
+// Portale
+const goals = useForm({ hydration_target: props.portal.hydration_target ?? '', weigh_days: [...props.portal.weigh_days] as number[], effective_from: new Date().toISOString().slice(0, 10) });
+const days = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+const copy = async (t: string) => { await navigator.clipboard?.writeText(t); };
+const confirm = (msg: string) => window.confirm(msg);
+</script>
+
+<template>
+    <ProLayout :title="`${props.patient.last_name} ${props.patient.first_name}`" back="/patients" :new-visit-href="`/patients/${props.patient.id}/visits/create`">
+        <section class="card flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div><span class="muted">Età</span><div class="font-semibold">{{ props.patient.age ?? '—' }}</div></div>
+            <div><span class="muted">Ultimo peso</span><div class="font-semibold">{{ last ? `${fmtNum(last.weight_kg)} kg` : '—' }}</div></div>
+            <div><span class="muted">Ultimo controllo</span><div class="font-semibold">{{ last ? fmtDate(last.visited_at) : '—' }}</div></div>
+            <div><span class="muted">Variazione complessiva</span><div class="font-semibold">{{ props.timeline.overall ? `${fmtDelta(props.timeline.overall.delta_kg)} (${fmtNum(props.timeline.overall.delta_pct, 2)}%)` : '—' }}</div></div>
+            <div><span class="muted">Periodo in corso</span><div class="font-semibold">{{ props.timeline.current_period?.menu_code ?? (props.timeline.current_period ? 'Fuori programma' : 'Nessuno') }}</div></div>
+        </section>
+
+        <div v-if="result && result.visit_id" class="card border-brand-600" role="status">
+            Controllo registrato.
+            <span v-if="result.delta_kg !== null">Variazione attribuita al periodo concluso: <strong>{{ fmtDelta(result.delta_kg) }} ({{ fmtNum(result.delta_pct, 2) }}%)</strong>.</span>
+        </div>
+        <div v-if="result && result.invite_url" class="card border-blue-400" role="status">
+            <p class="font-medium">Link d'invito (mostrato una sola volta, valido 7 giorni):</p>
+            <p class="break-all font-mono text-sm">{{ result.invite_url }}</p>
+            <button class="btn-secondary mt-2" @click="copy(result.invite_url)">Copia link</button>
+        </div>
+
+        <div role="tablist" aria-label="Sezioni scheda" class="flex gap-1 overflow-x-auto border-b border-slate-200">
+            <button v-for="t in tabs" :key="t.key" role="tab" :id="`tab-${t.key}`" :aria-selected="current === t.key" :aria-controls="`panel-${t.key}`"
+                :class="['min-h-11 whitespace-nowrap border-b-2 px-3', current === t.key ? 'border-brand-700 font-semibold text-brand-800' : 'border-transparent text-slate-600']"
+                @click="select(t.key)">{{ t.label }}</button>
+        </div>
+
+        <!-- CONTROLLI -->
+        <section v-show="current === 'controlli'" id="panel-controlli" role="tabpanel" aria-labelledby="tab-controlli" class="space-y-4">
+            <div class="card"><h2 class="mb-2 font-semibold">Andamento peso (controlli in studio)</h2><WeightChart :points="props.timeline.chart" /></div>
+            <p v-if="!props.timeline.visits.length" class="card">Nessun controllo. Usa <strong>Nuovo controllo</strong> per registrare la prima visita e consegnare il primo menu.</p>
+            <article v-for="v in props.timeline.visits" :key="v.id" class="card space-y-2">
+                <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <h3 class="font-semibold">{{ fmtDate(v.visited_at) }}</h3>
+                    <span class="text-lg font-semibold">{{ fmtNum(v.weight_kg) }} kg</span>
+                    <span v-if="v.delta_from_previous" class="text-slate-700">{{ fmtDelta(v.delta_from_previous.delta_kg) }} dal precedente</span>
+                    <span v-if="v.delta_from_start" class="muted">{{ fmtDelta(v.delta_from_start.delta_kg) }} dall'inizio</span>
+                    <button class="btn-secondary ml-auto !min-h-9 !py-1" @click="startCorrect(v)">Correggi peso</button>
+                </div>
+                <form v-if="correcting === v.id" class="grid gap-2 sm:grid-cols-4" @submit.prevent="corr.patch(`/visits/${v.id}/weight`, { preserveScroll: true, onSuccess: () => (correcting = null) })">
+                    <input v-model="corr.weight_kg" inputmode="decimal" class="input" aria-label="Peso corretto (kg)" />
+                    <input v-model="corr.reason" class="input sm:col-span-2" placeholder="Motivo della correzione" aria-label="Motivo" />
+                    <button class="btn-primary" :disabled="corr.processing || !online">Salva</button>
+                    <p v-for="(m, k) in corr.errors" :key="k" class="error sm:col-span-4">{{ m }}</p>
+                </form>
+                <p v-if="v.notes" class="text-slate-700">{{ v.notes }}</p>
+                <div v-if="v.closed_period"><div class="muted mb-1">Periodo concluso con questo controllo</div><PeriodCard :period="v.closed_period" /></div>
+                <div v-if="v.opened_period"><div class="muted mb-1">Consegnato a questo controllo</div><PeriodCard :period="v.opened_period" :compact="v.opened_period.status === 'closed'" /></div>
+                <p v-else class="muted">Nessun nuovo periodo aperto (controllo finale).</p>
+            </article>
+        </section>
+
+        <!-- PROFILO -->
+        <section v-show="current === 'profilo'" id="panel-profilo" role="tabpanel" aria-labelledby="tab-profilo" class="space-y-4">
+            <PatientForm :initial="props.patient" :action="`/patients/${props.patient.id}`" method="patch" submit-label="Salva profilo" />
+            <div class="card space-y-3">
+                <h2 class="font-semibold">Terapie e integratori</h2>
+                <ul class="space-y-1">
+                    <li v-for="t in props.therapies" :key="t.id"><strong>{{ t.name }}</strong> {{ t.dose }} {{ t.frequency }} <span class="muted">{{ t.starts_on ? fmtDate(t.starts_on) : '' }}{{ t.ends_on ? ' → ' + fmtDate(t.ends_on) : '' }}</span></li>
+                    <li v-if="!props.therapies.length" class="muted">Nessuna terapia registrata.</li>
+                </ul>
+                <form class="grid gap-2 sm:grid-cols-3" @submit.prevent="th.post(`/patients/${props.patient.id}/therapies`, { preserveScroll: true, onSuccess: () => th.reset() })">
+                    <input v-model="th.name" class="input" placeholder="Farmaco / integratore" aria-label="Farmaco o integratore" />
+                    <input v-model="th.dose" class="input" placeholder="Dose" aria-label="Dose" />
+                    <input v-model="th.frequency" class="input" placeholder="Frequenza" aria-label="Frequenza" />
+                    <input v-model="th.starts_on" type="date" class="input" aria-label="Inizio" />
+                    <input v-model="th.ends_on" type="date" class="input" aria-label="Fine" />
+                    <button class="btn-secondary" :disabled="th.processing || !online">Aggiungi terapia</button>
+                    <p v-for="(m, k) in th.errors" :key="k" class="error sm:col-span-3">{{ m }}</p>
+                </form>
+            </div>
+        </section>
+
+        <!-- ESAMI -->
+        <section v-show="current === 'esami'" id="panel-esami" role="tabpanel" aria-labelledby="tab-esami" class="space-y-4">
+            <div v-if="props.labReports.length" class="card overflow-x-auto">
+                <h2 class="mb-2 font-semibold">Confronto referti</h2>
+                <table class="w-full min-w-max text-sm">
+                    <caption class="sr-only">Valori per esame e data di prelievo</caption>
+                    <thead><tr><th scope="col" class="p-2 text-left">Esame</th><th v-for="r in props.labReports" :key="r.id" scope="col" class="p-2 text-right">{{ fmtDate(r.collected_on) }}</th></tr></thead>
+                    <tbody>
+                        <tr v-for="c in compareCodes" :key="c" class="border-t border-slate-200">
+                            <th scope="row" class="p-2 text-left font-medium">{{ props.labReports.flatMap((r) => r.results).find((x: any) => x.test_code === c)?.test }}</th>
+                            <td v-for="r in props.labReports" :key="r.id" class="p-2 text-right">
+                                <template v-if="cell(r, c)">{{ cell(r, c).value }} <span class="muted">{{ cell(r, c).unit }}</span></template>
+                                <span v-else class="muted" title="Non rilevato">n.r.</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <details class="card">
+                <summary class="min-h-11 cursor-pointer font-semibold">+ Nuovo referto</summary>
+                <form class="mt-3 space-y-3" @submit.prevent="lab.transform((d) => ({ ...d, results: d.results.filter((r: any) => r.value !== '') })).post(`/patients/${props.patient.id}/lab-reports`, { preserveScroll: true, onSuccess: () => { lab.reset(); resetLab(); } })">
+                    <div class="grid gap-2 sm:grid-cols-3">
+                        <div><label class="label" for="lab-date">Data prelievo</label><input id="lab-date" v-model="lab.collected_on" type="date" class="input" /></div>
+                        <div><label class="label" for="lab-name">Laboratorio</label><input id="lab-name" v-model="lab.laboratory" class="input" /></div>
+                    </div>
+                    <p class="muted">Lascia vuoti gli esami non eseguiti: non verranno salvati come zero. Le unità sono modificabili.</p>
+                    <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        <div v-for="(r, i) in lab.results" :key="r.lab_test_id" class="flex items-end gap-2">
+                            <div class="flex-1"><label class="label" :for="`v-${i}`">{{ testById(r.lab_test_id)?.name }}</label><input :id="`v-${i}`" v-model="r.value" inputmode="decimal" class="input" /></div>
+                            <div class="w-28"><label class="label" :for="`u-${i}`">Unità</label><input :id="`u-${i}`" v-model="r.unit" class="input" /></div>
+                        </div>
+                    </div>
+                    <p v-for="(m, k) in lab.errors" :key="k" class="error">{{ m }}</p>
+                    <button class="btn-primary" :disabled="lab.processing || !online">Salva referto</button>
+                </form>
+            </details>
+            <p class="muted">Curve glicemiche/insulinemiche e allegati: previsti nella fase successiva.</p>
+        </section>
+
+        <!-- DOCUMENTI -->
+        <section v-show="current === 'documenti'" id="panel-documenti" role="tabpanel" aria-labelledby="tab-documenti" class="space-y-4">
+            <div class="card">
+                <h2 class="mb-2 font-semibold">Menu consegnati</h2>
+                <ul class="space-y-2">
+                    <li v-for="p in props.documents.prescriptions" :key="p.id" class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono font-semibold">{{ p.code }} v{{ p.version }}</span>
+                        <span class="muted">dal {{ fmtDate(p.starts_on) }} · {{ p.planned_days }} giorni</span>
+                        <a :href="`/prescrizioni/${p.id}/stampa`" target="_blank" rel="noopener" class="underline">Stampa / PDF</a>
+                    </li>
+                    <li v-if="!props.documents.prescriptions.length" class="muted">Nessun menu consegnato.</li>
+                </ul>
+            </div>
+            <div class="card space-y-3">
+                <h2 class="font-semibold">Vademecum e informative</h2>
+                <ul><li v-for="a in props.documents.acknowledgements" :key="a.id">{{ a.title }} v{{ a.version }} — {{ fmtDate(a.explained_at) }} ({{ a.mode.replace('_', ' e ') }})</li>
+                    <li v-if="!props.documents.acknowledgements.length" class="muted">Nessuna consegna registrata.</li></ul>
+                <form class="grid gap-2 sm:grid-cols-4" @submit.prevent="ack.post(`/patients/${props.patient.id}/acknowledgements`, { preserveScroll: true })">
+                    <select v-model="ack.document_version_id" class="input sm:col-span-2" aria-label="Documento"><option v-for="d in props.documents.versions" :key="d.id" :value="d.id">{{ d.title }} v{{ d.version }}</option></select>
+                    <input v-model="ack.explained_at" type="date" class="input" aria-label="Data" />
+                    <select v-model="ack.mode" class="input" aria-label="Modalità"><option value="consegna_spiegazione">Consegna e spiegazione</option><option value="consegna">Solo consegna</option><option value="firma">Firma</option></select>
+                    <button class="btn-secondary sm:col-span-4 sm:w-fit" :disabled="ack.processing || !online">Registra consegna</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- PORTALE -->
+        <section v-show="current === 'portale'" id="panel-portale" role="tabpanel" aria-labelledby="tab-portale" class="space-y-4">
+            <div class="card space-y-2">
+                <h2 class="font-semibold">Accesso del paziente</h2>
+                <p v-if="props.portal.account">Account: <strong>{{ props.portal.account.email }}</strong> — {{ props.portal.account.status === 'active' ? 'attivo' : 'revocato' }}</p>
+                <p v-else-if="props.portal.pending_invitation">Invito in attesa, scade il {{ fmtDate(props.portal.pending_invitation.expires_at) }}.</p>
+                <p v-else class="muted">Nessun accesso attivo.</p>
+                <div class="flex flex-wrap gap-2">
+                    <button v-if="!props.portal.account || props.portal.account.status !== 'active'" class="btn-primary" :disabled="!online" @click="router.post(`/patients/${props.patient.id}/invitations`, {}, { preserveScroll: true })">Genera invito</button>
+                    <button v-if="props.portal.account?.status === 'active'" class="btn-danger" :disabled="!online" @click="confirm('Revocare l\'accesso e chiudere tutte le sessioni del paziente?') && router.delete(`/patients/${props.patient.id}/account`, { preserveScroll: true })">Revoca accesso</button>
+                </div>
+            </div>
+            <form class="card space-y-3" @submit.prevent="goals.post(`/patients/${props.patient.id}/goals`, { preserveScroll: true })">
+                <h2 class="font-semibold">Obiettivi giornalieri</h2>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div><label class="label" for="hyd">Obiettivo idrico (ml/giorno)</label><input id="hyd" v-model="goals.hydration_target" inputmode="numeric" class="input" placeholder="Nessun obiettivo" />
+                        <p class="muted mt-1">Da assegnare solo se appropriato al paziente.</p><p v-if="goals.errors.hydration_target" class="error">{{ goals.errors.hydration_target }}</p></div>
+                    <div><label class="label" for="eff">In vigore dal</label><input id="eff" v-model="goals.effective_from" type="date" class="input" /></div>
+                </div>
+                <fieldset><legend class="label">Giorni di pesata domiciliare</legend>
+                    <div class="flex flex-wrap gap-2">
+                        <label v-for="(d, i) in days" :key="d" class="flex min-h-11 items-center gap-1 rounded-lg border border-slate-300 px-3"><input v-model="goals.weigh_days" type="checkbox" :value="i + 1" class="h-5 w-5" />{{ d }}</label>
+                    </div>
+                </fieldset>
+                <button class="btn-secondary" :disabled="goals.processing || !online">Salva obiettivi</button>
+            </form>
+            <div class="card">
+                <h2 class="mb-2 font-semibold">Segnalazioni del paziente</h2>
+                <ul class="space-y-2">
+                    <li v-for="e in props.portal.events" :key="e.id" class="flex flex-wrap items-center gap-2">
+                        <span :class="['chip', e.review_status === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-slate-200 text-slate-800']">{{ e.review_status === 'pending' ? 'Da vedere' : 'Presa in carico' }}</span>
+                        <strong>{{ EVENT_LABELS[e.kind] }}</strong> {{ fmtDate(e.starts_on) }}<span v-if="e.ends_on"> → {{ fmtDate(e.ends_on) }}</span><span v-if="e.note" class="text-slate-700"> — {{ e.note }}</span>
+                        <button v-if="e.review_status === 'pending'" class="btn-secondary !min-h-9 !py-1" @click="router.patch(`/patient-events/${e.id}/review`, {}, { preserveScroll: true })">Presa in carico</button>
+                    </li>
+                    <li v-if="!props.portal.events.length" class="muted">Nessuna segnalazione.</li>
+                </ul>
+            </div>
+        </section>
+    </ProLayout>
+</template>
