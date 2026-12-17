@@ -8,7 +8,7 @@ import WeightChart from '@/components/WeightChart.vue';
 import { fmtDate, fmtDelta, fmtNum, EVENT_LABELS } from '@/lib/format';
 import { online } from '@/lib/online';
 
-const props = defineProps<{ tab: string; patient: any; therapies: any[]; timeline: any; labReports: any[]; labTests: any[]; documents: any; portal: any }>();
+const props = defineProps<{ tab: string; patient: any; therapies: any[]; timeline: any; labReports: any[]; labTests: any[]; labImport: boolean; documents: any; portal: any }>();
 const page = usePage<any>();
 const tabs = [
     { key: 'controlli', label: 'Controlli' }, { key: 'profilo', label: 'Profilo' }, { key: 'esami', label: 'Esami' },
@@ -35,6 +35,49 @@ const lab = useForm({ collected_on: '', laboratory: '', notes: '', results: [] a
 const resetLab = () => { lab.results = props.labTests.map((t) => ({ lab_test_id: t.id, value: '', unit: t.default_unit ?? '', reference_range: '' })); };
 resetLab();
 const testById = (id: number) => props.labTests.find((t) => t.id === id);
+
+// Lettura automatica del referto: riempie il modulo, non salva. La professionista controlla e salva.
+const reading = ref(false);
+const readError = ref('');
+const readInfo = ref<{ filled: number; unmatched: any[]; file: string } | null>(null);
+const readMarks = ref<Record<number, { source: string; unitDiffers: boolean }>>({});
+const labOpen = ref(false);
+const readReport = async (ev: Event) => {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    reading.value = true; readError.value = ''; readInfo.value = null;
+    const body = new FormData();
+    body.append('file', file);
+    try {
+        const res = await fetch(`/patients/${props.patient.id}/lab-reports/read`, {
+            method: 'POST', body,
+            headers: { 'X-XSRF-TOKEN': decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? ''), Accept: 'application/json' },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            readError.value = data.message ?? 'Non sono riuscito a leggere il referto.';
+            return;
+        }
+        resetLab();
+        readMarks.value = {};
+        if (data.collected_on) lab.collected_on = data.collected_on;
+        if (data.laboratory) lab.laboratory = data.laboratory;
+        for (const r of data.results) {
+            const row = lab.results.find((x: any) => x.lab_test_id === r.lab_test_id);
+            if (!row) continue;
+            row.value = r.value; row.unit = r.unit ?? row.unit; row.reference_range = r.reference_range ?? '';
+            readMarks.value[r.lab_test_id] = { source: r.source_name, unitDiffers: r.unit_differs };
+        }
+        readInfo.value = { filled: data.results.length, unmatched: data.unmatched, file: file.name };
+    } catch {
+        readError.value = 'Connessione assente o servizio non raggiungibile.';
+    } finally {
+        reading.value = false;
+        input.value = '';
+    }
+};
+const clearRead = () => { readMarks.value = {}; readInfo.value = null; };
 const compareCodes = computed(() => {
     const codes = new Set<string>();
     props.labReports.forEach((r) => r.results.forEach((x: any) => codes.add(x.test_code)));
@@ -142,18 +185,41 @@ const confirm = (msg: string) => window.confirm(msg);
                     </tbody>
                 </table>
             </div>
-            <details class="card">
+            <details class="card" :open="labOpen" @toggle="labOpen = ($event.target as HTMLDetailsElement).open">
                 <summary class="min-h-11 cursor-pointer font-semibold">+ Nuovo referto</summary>
-                <form class="mt-3 space-y-3" @submit.prevent="lab.transform((d) => ({ ...d, results: d.results.filter((r: any) => r.value !== '') })).post(`/patients/${props.patient.id}/lab-reports`, { preserveScroll: true, onSuccess: () => { lab.reset(); resetLab(); } })">
+                <div v-if="props.labImport" class="mt-3 rounded-lg border border-dashed border-slate-300 p-3">
+                    <label for="lab-file" class="label">Leggi i valori dal referto (PDF o foto)</label>
+                    <input id="lab-file" type="file" accept="application/pdf,image/*" class="block w-full text-sm" :disabled="reading || !online" @change="readReport" />
+                    <p v-if="reading" class="muted mt-2" role="status">Lettura del referto in corso, può richiedere fino a un minuto…</p>
+                    <p v-if="readError" class="error mt-2" role="alert">{{ readError }}</p>
+                    <div v-if="readInfo" class="mt-2 space-y-1 text-sm" role="status">
+                        <p><strong>{{ readInfo.filled }}</strong> valori letti da «{{ readInfo.file }}». Controllali uno per uno prima di salvare: quelli letti sono evidenziati.</p>
+                        <p v-if="Object.values(readMarks).some((m) => m.unitDiffers)" class="text-amber-800">In ambra: unità diversa da quella abituale. Il valore non è stato convertito.</p>
+                        <div v-if="readInfo.unmatched.length">
+                            <p class="font-medium">Nel referto ma non nel tuo elenco esami (non verranno salvati):</p>
+                            <ul class="muted list-inside list-disc">
+                                <li v-for="(u, k) in readInfo.unmatched" :key="k">{{ u.name }}: {{ u.value }} {{ u.unit ?? '' }}</li>
+                            </ul>
+                        </div>
+                        <button type="button" class="text-sm underline" @click="resetLab(); clearRead(); lab.collected_on = ''; lab.laboratory = ''">Svuota il modulo</button>
+                    </div>
+                    <p class="muted mt-2 text-xs">Il file viene inviato a Google Gemini per la lettura e non viene conservato nell'app.</p>
+                </div>
+                <form class="mt-3 space-y-3" @submit.prevent="lab.transform((d) => ({ ...d, results: d.results.filter((r: any) => r.value !== '') })).post(`/patients/${props.patient.id}/lab-reports`, { preserveScroll: true, onSuccess: () => { lab.reset(); resetLab(); clearRead(); } })">
                     <div class="grid gap-2 sm:grid-cols-3">
                         <div><label class="label" for="lab-date">Data prelievo</label><input id="lab-date" v-model="lab.collected_on" type="date" class="input" /></div>
                         <div><label class="label" for="lab-name">Laboratorio</label><input id="lab-name" v-model="lab.laboratory" class="input" /></div>
                     </div>
                     <p class="muted">Lascia vuoti gli esami non eseguiti: non verranno salvati come zero. Le unità sono modificabili.</p>
                     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        <div v-for="(r, i) in lab.results" :key="r.lab_test_id" class="flex items-end gap-2">
-                            <div class="flex-1"><label class="label" :for="`v-${i}`">{{ testById(r.lab_test_id)?.name }}</label><input :id="`v-${i}`" v-model="r.value" inputmode="decimal" class="input" /></div>
-                            <div class="w-28"><label class="label" :for="`u-${i}`">Unità</label><input :id="`u-${i}`" v-model="r.unit" class="input" /></div>
+                        <div v-for="(r, i) in lab.results" :key="r.lab_test_id" :class="['rounded-lg', readMarks[r.lab_test_id] ? (readMarks[r.lab_test_id].unitDiffers ? 'bg-amber-50 p-2 ring-1 ring-amber-300' : 'bg-emerald-50 p-2 ring-1 ring-emerald-200') : '']">
+                            <div class="flex items-end gap-2">
+                                <div class="flex-1"><label class="label" :for="`v-${i}`">{{ testById(r.lab_test_id)?.name }}</label><input :id="`v-${i}`" v-model="r.value" inputmode="decimal" class="input" /></div>
+                                <div class="w-28"><label class="label" :for="`u-${i}`">Unità</label><input :id="`u-${i}`" v-model="r.unit" class="input" /></div>
+                            </div>
+                            <p v-if="readMarks[r.lab_test_id]" class="muted mt-1 text-xs">
+                                Letto come «{{ readMarks[r.lab_test_id].source }}»<template v-if="r.reference_range"> · rif. {{ r.reference_range }}</template><template v-if="readMarks[r.lab_test_id].unitDiffers"> · unità abituale {{ testById(r.lab_test_id)?.default_unit }}</template>
+                            </p>
                         </div>
                     </div>
                     <p v-for="(m, k) in lab.errors" :key="k" class="error">{{ m }}</p>

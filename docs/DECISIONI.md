@@ -55,6 +55,17 @@
 19. **QR code in stampa**: porta alla pagina pubblica `/installa`, con le istruzioni per installare la PWA (pulsante
    "Installa" dove il browser lo consente, istruzioni per Safari su iPhone). Il QR è generato in locale
    (`chillerlan/php-qrcode`, SVG) e punta a `APP_URL`: in produzione deve essere l'indirizzo pubblico.
+20. **Lettura automatica dei referti** (scheda Esami → Nuovo referto): il PDF o la foto viene inviato a Google Gemini,
+   che restituisce data, laboratorio e, per ogni esame, valore, unità e intervallo come scritti. L'app abbina i valori
+   all'elenco esami e precompila il modulo; non salva nulla finché la professionista non controlla e salva. Le unità
+   diverse da quella abituale sono evidenziate e mai convertite; gli esami fuori elenco sono mostrati a parte. Il file
+   non viene conservato. Senza `GEMINI_API_KEY` il caricamento non compare.
+   **Da risolvere prima di usarlo con referti reali**: la scelta della professionista è il servizio gratuito, come in
+   menu-qr. I termini dell'API Gemini (in vigore dal 23/03/2026) vietano il servizio gratuito per app offerte a utenti
+   nell'UE e chiedono di non inviargli dati personali o sensibili, perché Google può usarli per migliorare i prodotti
+   e farli leggere a revisori umani. I referti sono dati sanitari (art. 9 GDPR). Con fatturazione attiva sul progetto
+   Google Cloud i contenuti non vengono usati per i prodotti: serve comunque l'accordo sul trattamento dei dati e
+   l'indicazione nell'informativa ai pazienti.
 
 ## Fuori dall'MVP (da fare prima del go-live)
 

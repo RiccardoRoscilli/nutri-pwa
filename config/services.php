@@ -41,6 +41,12 @@ return [
         'client_secret' => env('WITHINGS_CLIENT_SECRET'),
     ],
 
+    // Lettura automatica dei referti (PDF/foto). Senza chiave il caricamento non compare.
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL'), // vuoto = sceglie da solo un modello "flash" disponibile
+    ],
+
     // Web Push (§13). Chiavi VAPID da generare per ambiente; segnaposto.
     'webpush' => [
         'public_key' => env('VAPID_PUBLIC_KEY'),

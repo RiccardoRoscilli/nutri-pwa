@@ -49,6 +49,7 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::post('/periods/{period}/events', [VisitController::class, 'storeEvent'])->name('periods.events');
         Route::patch('/periods/{period}/comparison', [VisitController::class, 'comparison'])->name('periods.comparison');
         Route::post('/patients/{patient}/lab-reports', [LabController::class, 'store'])->name('lab-reports.store');
+        Route::post('/patients/{patient}/lab-reports/read', [LabController::class, 'read'])->middleware('throttle:20,1')->name('lab-reports.read');
         Route::post('/patients/{patient}/invitations', [PortalAdminController::class, 'invite'])->name('patients.invite');
         Route::delete('/patients/{patient}/account', [PortalAdminController::class, 'revoke'])->name('patients.revoke');
         Route::post('/patients/{patient}/goals', [PortalAdminController::class, 'goals'])->name('patients.goals');

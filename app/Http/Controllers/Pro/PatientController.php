@@ -99,6 +99,7 @@ class PatientController extends Controller
                     'unit' => $x->unit, 'reference_range' => $x->reference_range,
                 ]),
             ]),
+            'labImport' => \App\Support\Gemini\GeminiClient::enabled(),
             'labTests' => LabTest::where('active', true)->orderBy('category')->orderBy('name')->get(['id', 'code', 'name', 'default_unit', 'category']),
             'documents' => [
                 'versions' => DocumentVersion::orderBy('kind')->orderByDesc('version')->get(['id', 'kind', 'version', 'title']),
