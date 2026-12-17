@@ -27,8 +27,10 @@ class RecordMealLog
         if ($data['status'] === 'modified' && empty($data['deviations']) && blank($data['note'] ?? null)) {
             throw ValidationException::withMessages(['note' => 'Descrivi cosa hai mangiato diversamente.']);
         }
+        $choices = $data['status'] === 'skipped' ? [] : $this->choices($meal, $data['choices'] ?? []);
+        $allowances = $data['status'] === 'skipped' ? [] : $this->allowances($meal, $data['allowances'] ?? [], $data['quick'] ?? false);
 
-        return DB::transaction(function () use ($meal, $actor, $data) {
+        return DB::transaction(function () use ($meal, $actor, $data, $choices, $allowances) {
             $log = MealLog::where('prescribed_meal_id', $meal->id)->lockForUpdate()->first();
             $quick = $data['quick'] ?? false;
 
@@ -43,6 +45,8 @@ class RecordMealLog
 
             $attrs = [
                 'status' => $data['status'],
+                'choices' => $choices ?: null,
+                'allowances' => $allowances ?: null,
                 'note' => $data['note'] ?? null,
                 'consumed_at' => $data['consumed_at'] ?? null,
                 'recorded_at' => now(),
@@ -78,11 +82,64 @@ class RecordMealLog
         });
     }
 
+    /**
+     * Alternative autorizzate scelte dal paziente. Solo alternative presenti nella prescrizione:
+     * una sostituzione non autorizzata resta una variazione ("Sostituito"). Scegliere l'alimento
+     * principale equivale a non indicare nulla.
+     *
+     * @return array<int, array{ref:int, food:string}>
+     */
+    private function choices(PrescribedMeal $meal, array $choices): array
+    {
+        $items = collect($meal->snapshot)->keyBy(fn ($i) => (int) ($i['ref'] ?? 0));
+        $out = [];
+        foreach ($choices as $c) {
+            $item = $items->get((int) $c['ref']);
+            $alt = collect($item['alternatives'] ?? [])->first(fn ($a) => mb_strtolower($a['food']) === mb_strtolower(trim($c['food'])));
+            if (! $item || (! $alt && mb_strtolower($item['food'] ?? '') !== mb_strtolower(trim($c['food'])))) {
+                throw ValidationException::withMessages(['choices' => 'Alternativa non prevista per questo pasto.']);
+            }
+            if ($alt) {
+                $out[(int) $c['ref']] = ['ref' => (int) $c['ref'], 'food' => $alt['food']];
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * Quanto il paziente ha usato delle quote giornaliere previste in questo pasto (es. cucchiaini
+     * d'olio): obbligatorio per i pasti consumati, perché serve al conteggio della giornata.
+     *
+     * @return array<int, array{ref:string, amount:string}>
+     */
+    private function allowances(PrescribedMeal $meal, array $given, bool $quick): array
+    {
+        $expected = DailyPlan::allowancesFor($meal);
+        if (! $expected) {
+            return [];
+        }
+        $byRef = collect($given)->keyBy('ref');
+        $out = [];
+        foreach ($expected as $q) {
+            $g = $byRef->get($q['ref']);
+            if (! $g) {
+                if ($quick && MealLog::where('prescribed_meal_id', $meal->id)->whereNull('voided_at')->exists()) {
+                    continue; // doppio tocco su un pasto già registrato: gestito più avanti
+                }
+                throw ValidationException::withMessages(['allowances' => "Indica quanti {$q['measure']} di {$q['food']} hai usato."]);
+            }
+            $out[] = ['ref' => $q['ref'], 'amount' => rtrim(rtrim(number_format((float) str_replace(',', '.', $g['amount']), 2, '.', ''), '0'), '.')];
+        }
+
+        return $out;
+    }
+
     private function revision(MealLog $log, User $actor): void
     {
         $log->revisions()->create([
             'version' => $log->version,
-            'data' => $log->only(['status', 'note', 'consumed_at', 'voided_at']) + ['deviations' => $log->deviations()->get(['kind', 'item_ref', 'actual_food', 'quantity', 'unit', 'note'])->toArray()],
+            'data' => $log->only(['status', 'choices', 'allowances', 'note', 'consumed_at', 'voided_at']) + ['deviations' => $log->deviations()->get(['kind', 'item_ref', 'actual_food', 'quantity', 'unit', 'note'])->toArray()],
             'actor_id' => $actor->id,
             'recorded_at' => now(),
         ]);

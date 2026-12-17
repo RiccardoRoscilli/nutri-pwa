@@ -13,7 +13,7 @@ const nav = [
     { href: '/menus', label: 'Menu', icon: 'M4 6h16M4 12h16M4 18h10' },
     { href: '/mfa/setup', label: 'Altro', icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v3m0 14v3M2 12h3m14 0h3' },
 ];
-const active = (href: string) => url.value.startsWith(href) || (href === '/patients' && url.value.startsWith('/patients'));
+const active = (href: string) => url.value.startsWith(href) || (href === '/menus' && url.value.startsWith('/foods'));
 const logout = () => router.post('/logout');
 </script>
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pro;
 use App\Domain\Audit\Audit;
 use App\Domain\FollowUp\RegisterVisit;
 use App\Http\Controllers\Controller;
+use App\Models\MenuDailyAllowance;
 use App\Models\MenuItem;
 use App\Models\Patient;
 use App\Models\Period;
@@ -40,6 +41,16 @@ class VisitController extends Controller
             'next.overrides.*.menu_item_id' => 'required|integer',
             'next.overrides.*.quantity' => ['nullable', 'regex:/^\d{1,5}([.,]\d{1,2})?$/'],
             'next.overrides.*.note' => 'nullable|string|max:500',
+            'next.overrides.*.food' => 'nullable|string|max:120',
+            'next.overrides.*.alternatives' => 'nullable|array|max:10',
+            'next.overrides.*.alternatives.*.food' => 'required|string|max:120',
+            'next.overrides.*.alternatives.*.quantity' => ['nullable', 'regex:/^\d{1,5}([.,]\d{1,2})?$/'],
+            'next.overrides.*.alternatives.*.unit' => 'nullable|string|max:20',
+            'next.overrides.*.alternatives.*.mode' => 'nullable|in:fixed,free',
+            'next.allowances' => 'array',
+            'next.allowances.*.allowance_id' => 'required|integer',
+            'next.allowances.*.quantity' => ['nullable', 'regex:/^\d{1,5}([.,]\d{1,2})?$/'],
+            'next.allowances.*.portions' => ['nullable', 'regex:/^\d{1,3}([.,]\d{1,2})?$/'],
             'idempotency_key' => 'required|string|max:64',
         ]);
 
@@ -57,8 +68,25 @@ class VisitController extends Controller
                 if (isset($o['quantity'])) {
                     $o['quantity'] = str_replace(',', '.', $o['quantity']);
                 }
+                foreach ($o['alternatives'] ?? [] as $j => $alt) {
+                    if (isset($alt['quantity'])) {
+                        $o['alternatives'][$j]['quantity'] = str_replace(',', '.', $alt['quantity']);
+                    }
+                }
             }
             unset($o);
+        }
+        if (! empty($data['next']['allowances'])) {
+            $allowed = MenuDailyAllowance::where('menu_version_id', $data['next']['menu_version_id'] ?? 0)->pluck('id')->all();
+            foreach ($data['next']['allowances'] as &$q) {
+                abort_unless(in_array((int) $q['allowance_id'], $allowed, true), 422, 'Personalizzazione non valida.');
+                foreach (['quantity', 'portions'] as $k) {
+                    if (isset($q[$k])) {
+                        $q[$k] = str_replace(',', '.', $q[$k]);
+                    }
+                }
+            }
+            unset($q);
         }
         if ((float) $data['weight_kg'] <= 0) {
             return back()->withErrors(['weight_kg' => 'Il peso deve essere positivo.']);

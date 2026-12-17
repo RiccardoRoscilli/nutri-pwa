@@ -7,6 +7,7 @@ use App\Domain\FollowUp\PatientTimeline;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\DocumentVersion;
+use App\Models\Food;
 use App\Models\LabTest;
 use App\Models\MenuVersion;
 use App\Models\Patient;
@@ -153,11 +154,19 @@ class PatientController extends Controller
             'menuVersions' => $versions->map(fn ($v) => [
                 'id' => $v->id, 'code' => $v->menu->code, 'name' => $v->menu->name, 'kind' => $v->menu->kind,
                 'is_initial' => $v->menu->is_initial, 'version' => $v->version, 'days' => $v->days,
-                'items' => $v->items()->with('food')->get()->map(fn ($i) => [
+                'items' => $v->items()->with('food', 'alternatives.food')->get()->map(fn ($i) => [
                     'id' => $i->id, 'day' => $i->day, 'meal_key' => $i->meal_key, 'food' => $i->food?->name,
                     'quantity' => $i->quantity !== null ? (string) $i->quantity : null, 'unit' => $i->unit, 'mode' => $i->quantity_mode, 'note' => $i->note,
+                    'alternatives' => $i->alternatives->map(fn ($a) => [
+                        'food' => $a->food->name, 'quantity' => $a->quantity !== null ? (string) $a->quantity : null, 'unit' => $a->unit, 'mode' => $a->quantity_mode,
+                    ])->values(),
+                ]),
+                'allowances' => $v->allowances()->with('food')->get()->map(fn ($q) => [
+                    'id' => $q->id, 'food' => $q->food->name, 'quantity' => (string) $q->quantity, 'unit' => $q->unit,
+                    'portions' => $q->portions !== null ? (string) $q->portions : null, 'portion_label' => $q->portion_label, 'meal_keys' => $q->meal_keys,
                 ]),
             ]),
+            'foods' => Food::orderBy('name')->pluck('name'),
             'idempotencyKey' => (string) Str::uuid(),
         ]);
     }

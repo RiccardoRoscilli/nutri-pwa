@@ -29,7 +29,7 @@ Account di prova creati dal seeder (solo ambiente locale):
 | Professionista | `pro@example.test`      | `password-demo-1` |
 | Paziente       | `paziente@example.test` | `password-demo-1` |
 
-Test: `php artisan test` (20 test feature/unit). Type-check: `npx vue-tsc --noEmit`.
+Test: `php artisan test` (34 test feature/unit). Type-check: `npx vue-tsc --noEmit`.
 
 ## Cosa c'è nell'MVP
 

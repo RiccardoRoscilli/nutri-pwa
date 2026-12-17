@@ -19,7 +19,10 @@ const confirm = (msg: string) => window.confirm(msg);
 
 <template>
     <ProLayout title="Catalogo menu">
-        <template #actions><button class="btn-primary" :aria-expanded="showNew" @click="showNew = !showNew">+ Nuovo menu</button></template>
+        <template #actions>
+            <Link href="/foods" class="btn-secondary">Alimenti</Link>
+            <button class="btn-primary" :aria-expanded="showNew" @click="showNew = !showNew">+ Nuovo menu</button>
+        </template>
         <form v-if="showNew" class="card grid gap-3 sm:grid-cols-3" @submit.prevent="form.post('/menus')">
             <Field id="code" label="Sigla *" :error="form.errors.code" v-slot="s"><input id="code" v-model="form.code" class="input font-mono uppercase" :aria-describedby="s.describedby" /></Field>
             <Field id="name" label="Nome *" :error="form.errors.name" v-slot="s"><input id="name" v-model="form.name" class="input" :aria-describedby="s.describedby" /></Field>

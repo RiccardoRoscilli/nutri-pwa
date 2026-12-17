@@ -29,11 +29,37 @@
     l'archiviazione del PDF consegnato vanno scelti (es. Browsershot/Gotenberg) dopo prova di impaginazione.
 15. **Segnalazioni del paziente** (PL, gita, ricorrenza): vengono collegate al periodo aperto e restano
    "da vedere" finché la professionista non le prende in carico. Nessuna modifica automatica della dieta.
+16. **Alternative autorizzate** (es. Pesce 150 g oppure Pollo 150 g): definite per singolo alimento nel menu
+   del catalogo (tabella `menu_item_alternatives`, quantità fissa o libera); "Applica a tutti i giorni" le copia
+   sullo stesso alimento dello stesso pasto negli altri giorni. Al Nuovo controllo la professionista
+   può, per il paziente, sostituire l'alimento principale, togliere alternative (allergie, intolleranze) o
+   aggiungerne; tutto finisce nello snapshot della prescrizione, il catalogo non cambia. Il paziente indica
+   l'alternativa scelta e il pasto resta "Rispettato"; la spunta rapida senza scelta vale come alimento principale.
+   Una sostituzione non autorizzata resta una variazione "Sostituito". Le quantità equivalenti le decide la
+   professionista (nessun calcolo automatico). Il riepilogo per periodo mostra quante volte è stata scelta
+   ciascuna alternativa. Non ancora gestite le alternative di gruppo (es. "pasta + parmigiano" ↔ "riso + verdure").
+
+17. **Elenco alimenti** (Menu → Alimenti): nomi suggeriti nell'editor e unità predefinita. Si può aggiungere,
+   rinominare, unire i doppioni (i menu passano all'alimento scelto; le alternative diventate ridondanti si tolgono)
+   ed eliminare solo se non usato. Il nuovo nome compare anche nelle versioni pubblicate, che leggono l'alimento
+   dal catalogo; le prescrizioni no, perché ne conservano una copia.
+
+18. **Quote giornaliere** (es. Olio extravergine max 10 g = 3 cucchiaini): sezione "Da distribuire nella giornata"
+   del menu, uguale per tutti i giorni, con **limite massimo** (non un obiettivo) e misura pratica facoltativa.
+   La professionista sceglie in quali pasti il paziente indica quanto ha usato (predefiniti pranzo e cena) e può
+   personalizzare il limite al Nuovo controllo. Nel portale la dichiarazione è **obbligatoria** quando si registra
+   uno di quei pasti come consumato (anche 0): la spunta rapida apre il dettaglio; un pasto saltato non la chiede.
+   La card "Da distribuire nella giornata" mostra il totale rispetto al limite e avvisa se lo si supera. Il riepilogo
+   del periodo conta i giorni completi entro il limite / oltre e la media (anche in grammi). Nessun calcolo
+   calorico: le specifiche vietano formule non fornite dalla professionista.
+19. **QR code in stampa**: porta alla pagina pubblica `/installa`, con le istruzioni per installare la PWA (pulsante
+   "Installa" dove il browser lo consente, istruzioni per Safari su iPhone). Il QR è generato in locale
+   (`chillerlan/php-qrcode`, SVG) e punta a `APP_URL`: in produzione deve essere l'indirizzo pubblico.
 
 ## Fuori dall'MVP (da fare prima del go-live)
 
 - **Contenuti del metodo**: sei menu reali, sigle, varianti, vademecum integrale, criteri di sospensione/ripresa.
-- **Varianti dei menu** e motore di regole (fase 6): tabella prevista ma non implementata.
+- **Varianti dei menu** di gruppo e motore di regole (fase 6): ci sono solo le alternative per singolo alimento (punto 16).
 - **Web Push**: preferenze, opt-in su gesto e registrazione subscription ci sono; mancano chiavi VAPID,
   scheduler/coda di invio (`ScheduleReminders`, `SendDueReminder`) e libreria Web Push.
 - **Withings**: `ScaleProviderInterface` e `WithingsProvider` candidati (OAuth con state monouso, scope

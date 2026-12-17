@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\Pro\FoodController;
 use App\Http\Controllers\Pro\LabController;
 use App\Http\Controllers\Pro\MenuController;
 use App\Http\Controllers\Pro\PatientController;
@@ -9,6 +10,9 @@ use App\Http\Controllers\Pro\PortalAdminController;
 use App\Http\Controllers\Pro\PrescriptionController;
 use App\Http\Controllers\Pro\VisitController;
 use Illuminate\Support\Facades\Route;
+
+// Pagina pubblica raggiunta dal QR code della stampa: spiega come installare l'app sul telefono.
+Route::view('/installa', 'install')->name('install');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -59,6 +63,12 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::put('/menu-versions/{version}', [MenuController::class, 'update'])->name('menu-versions.update');
         Route::post('/menu-versions/{version}/publish', [MenuController::class, 'publish'])->name('menu-versions.publish');
         Route::post('/menu-versions/{version}/duplicate', [MenuController::class, 'duplicate'])->name('menu-versions.duplicate');
+
+        Route::get('/foods', [FoodController::class, 'index'])->name('foods.index');
+        Route::post('/foods', [FoodController::class, 'store'])->name('foods.store');
+        Route::patch('/foods/{food}', [FoodController::class, 'update'])->name('foods.update');
+        Route::post('/foods/{food}/merge', [FoodController::class, 'merge'])->name('foods.merge');
+        Route::delete('/foods/{food}', [FoodController::class, 'destroy'])->name('foods.destroy');
     });
 
     // --- Portale paziente ---------------------------------------------------------------

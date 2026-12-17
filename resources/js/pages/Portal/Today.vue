@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import PortalLayout from '@/layouts/PortalLayout.vue';
 import GoalRing from '@/components/GoalRing.vue';
 import HydrationTracker from '@/components/HydrationTracker.vue';
+import AllowanceSummary from '@/components/AllowanceSummary.vue';
 import MealCard from '@/components/MealCard.vue';
 import WeightSyncCard from '@/components/WeightSyncCard.vue';
 import EventReportForm from '@/components/EventReportForm.vue';
@@ -38,6 +39,7 @@ const announce = (msg: string) => { live.value = ''; setTimeout(() => (live.valu
 
         <GoalRing :done="props.plan.goals.done" :total="props.plan.goals.total" :items="props.plan.goals.items" />
         <HydrationTracker :hydration="props.plan.hydration" :date="props.plan.date" :editable="true" @announce="announce" />
+        <AllowanceSummary :allowances="props.plan.allowances ?? []" />
 
         <section class="space-y-2" aria-labelledby="meals-title">
             <h2 id="meals-title" class="font-semibold">Pasti di oggi</h2>

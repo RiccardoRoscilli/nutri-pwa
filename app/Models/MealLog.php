@@ -18,6 +18,8 @@ class MealLog extends Model
             'consumed_at' => 'datetime',
             'recorded_at' => 'datetime',
             'voided_at' => 'datetime',
+            'choices' => 'array',
+            'allowances' => 'array',
         ];
     }
 

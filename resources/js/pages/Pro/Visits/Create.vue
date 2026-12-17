@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import ProLayout from '@/layouts/ProLayout.vue';
 import Field from '@/components/Field.vue';
@@ -7,7 +7,7 @@ import PeriodCard from '@/components/PeriodCard.vue';
 import { fmtDate, fmtDelta, fmtNum, fmtQty, KIND_LABELS } from '@/lib/format';
 import { online, dirtyForms } from '@/lib/online';
 
-const props = defineProps<{ patient: any; timeline: any; menuVersions: any[]; idempotencyKey: string }>();
+const props = defineProps<{ patient: any; timeline: any; menuVersions: any[]; foods: string[]; idempotencyKey: string }>();
 const last = props.timeline.visits[0] ?? null;
 const current = props.timeline.current_period;
 const isFirst = !last;
@@ -25,29 +25,68 @@ const form = useForm({
     menu_version_id: (isFirst ? initial?.id : null) as number | null,
     planned_days: 7,
     instructions: '',
-    overrides: {} as Record<string, string>,
     idempotency_key: props.idempotencyKey,
 });
 watch(() => form.isDirty, (d) => (d ? dirtyForms.add('visit') : dirtyForms.delete('visit')));
 onBeforeUnmount(() => dirtyForms.delete('visit'));
 
 const version = computed(() => props.menuVersions.find((v) => v.id === form.menu_version_id) ?? null);
-watch(() => form.menu_version_id, () => { form.overrides = {}; if (version.value) form.kind = version.value.kind; });
 
 // Personalizzazione per alimento e pasto: si applica a tutti i giorni in cui compare.
+// Per ogni alimento: quantità, sostituzione del principale, alternative autorizzate (togliere/aggiungere).
+type Alt = { food: string; quantity: string; unit: string; mode: string };
+const plain = (q: string | null) => (q === null || q === '' ? '' : String(Number(String(q).replace(',', '.'))).replace('.', ','));
+const num = (q: string | null) => (q === null || q === '' ? null : Number(String(q).replace(',', '.')));
+const altSig = (alts: Alt[]) => JSON.stringify(alts.filter((a) => a.food.trim()).map((a) => [a.food.trim().toLowerCase(), a.mode, a.mode === 'fixed' ? num(a.quantity) : null, a.mode === 'fixed' ? a.unit : null]));
 const groups = computed(() => {
     if (!version.value) return [];
     const map = new Map<string, any>();
     for (const it of version.value.items) {
-        if (it.mode !== 'fixed') continue;
-        const key = `${it.meal_key}|${it.food}|${it.quantity}|${it.unit}`;
-        if (!map.has(key)) map.set(key, { key, meal_key: it.meal_key, food: it.food, quantity: it.quantity, unit: it.unit, ids: [] as number[] });
+        if (it.mode === 'text') continue;
+        const alts: Alt[] = (it.alternatives ?? []).map((a: any) => ({ food: a.food, quantity: plain(a.quantity), unit: a.unit ?? 'g', mode: a.mode }));
+        const key = `${it.meal_key}|${it.food}|${it.quantity}|${it.unit}|${it.mode}|${altSig(alts)}`;
+        if (!map.has(key)) map.set(key, { key, meal_key: it.meal_key, food: it.food, quantity: it.quantity, unit: it.unit, mode: it.mode, alts, ids: [] as number[] });
         map.get(key).ids.push(it.id);
     }
     const order = ['colazione', 'spuntino', 'pranzo', 'merenda', 'cena'];
     return [...map.values()].sort((a, b) => order.indexOf(a.meal_key) - order.indexOf(b.meal_key));
 });
-const customized = computed(() => groups.value.filter((g) => form.overrides[g.key] && form.overrides[g.key] !== String(Number(g.quantity)).replace('.', ',')));
+const custom = reactive<Record<string, { quantity: string; food: string; alts: Alt[]; open: boolean }>>({});
+const resetCustom = () => {
+    Object.keys(custom).forEach((k) => delete custom[k]);
+    for (const g of groups.value) custom[g.key] = { quantity: '', food: '', alts: g.alts.map((a: Alt) => ({ ...a })), open: false };
+};
+watch(() => form.menu_version_id, () => { if (version.value) form.kind = version.value.kind; resetCustom(); }, { immediate: true });
+const addAlt = (g: any) => custom[g.key].alts.push({ food: '', quantity: g.mode === 'fixed' ? plain(g.quantity) : '', unit: g.unit ?? 'g', mode: g.mode === 'fixed' ? 'fixed' : 'free' });
+const changes = (g: any) => {
+    const c = custom[g.key];
+    if (!c) return null;
+    const qty = g.mode === 'fixed' && c.quantity !== '' && num(c.quantity) !== num(g.quantity) ? c.quantity : null;
+    const food = c.food.trim() && c.food.trim().toLowerCase() !== String(g.food).toLowerCase() ? c.food.trim() : null;
+    const altsChanged = altSig(c.alts) !== altSig(g.alts);
+    return qty || food || altsChanged ? { qty, food, alts: altsChanged ? c.alts.filter((a) => a.food.trim()) : null } : null;
+};
+// Quote giornaliere (limite massimo): quantità e misure pratiche personalizzabili per il paziente.
+const allowanceCustom = reactive<Record<number, { quantity: string; portions: string }>>({});
+watch(() => form.menu_version_id, () => {
+    Object.keys(allowanceCustom).forEach((k) => delete allowanceCustom[Number(k)]);
+    for (const q of version.value?.allowances ?? []) allowanceCustom[q.id] = { quantity: '', portions: '' };
+}, { immediate: true });
+const allowanceChanges = computed(() => (version.value?.allowances ?? []).map((q: any) => {
+    const c = allowanceCustom[q.id];
+    if (!c) return null;
+    const quantity = c.quantity !== '' && num(c.quantity) !== num(q.quantity) ? c.quantity : null;
+    const portions = q.portion_label && c.portions !== '' && num(c.portions) !== num(q.portions) ? c.portions : null;
+    return quantity || portions ? { q, quantity, portions } : null;
+}).filter(Boolean) as { q: any; quantity: string | null; portions: string | null }[]);
+const customized = computed(() => groups.value.map((g) => ({ g, c: changes(g) })).filter((x) => x.c));
+const describe = ({ g, c }: any) => {
+    const parts: string[] = [];
+    if (c.food) parts.push(`${g.food} → ${c.food}`);
+    if (c.qty) parts.push(`${fmtQty(g.quantity, g.unit)} → ${c.qty} ${g.unit ?? ''}`.trim());
+    if (c.alts) parts.push(c.alts.length ? `alternative: ${c.alts.map((a: Alt) => `${a.food} ${fmtQty(a.quantity, a.unit, a.mode)}`.trim()).join(', ')}` : 'nessuna alternativa');
+    return `${mealLabel[g.meal_key]}: ${[c.food ? null : g.food, ...parts].filter(Boolean).join(' · ')}`;
+};
 
 const preview = computed(() => {
     if (!current || !form.weight_kg) return null;
@@ -73,7 +112,11 @@ const submit = () => {
             : {
                 kind: d.kind, module_number: d.kind === 'module' ? d.module_number : null, menu_version_id: d.menu_version_id,
                 planned_days: d.planned_days, instructions: d.instructions || null,
-                overrides: customized.value.flatMap((g) => g.ids.map((id: number) => ({ menu_item_id: id, quantity: d.overrides[g.key] }))),
+                overrides: customized.value.flatMap(({ g, c }: any) => g.ids.map((id: number) => ({
+                    menu_item_id: id, quantity: c.qty, food: c.food,
+                    alternatives: c.alts ? c.alts.map((a: Alt) => ({ food: a.food.trim(), mode: a.mode, quantity: a.mode === 'fixed' ? a.quantity : null, unit: a.mode === 'fixed' ? a.unit : null })) : null,
+                }))),
+                allowances: allowanceChanges.value.map((x) => ({ allowance_id: x.q.id, quantity: x.quantity, portions: x.portions })),
             },
         idempotency_key: d.idempotency_key,
     })).post(`/patients/${props.patient.id}/visits`, {
@@ -140,13 +183,57 @@ const mealLabel: Record<string, string> = { colazione: 'Colazione', spuntino: 'S
                         </Field>
                     </div>
                     <div v-if="version" class="space-y-2">
-                        <h3 class="font-semibold">Personalizza grammature</h3>
-                        <p class="muted">La modifica vale per l'alimento in quel pasto in tutti i giorni del menu. Il catalogo non viene modificato.</p>
-                        <div v-for="g in groups" :key="g.key" class="flex items-center gap-2 border-b border-slate-100 py-1">
-                            <span class="w-24 shrink-0 text-sm text-slate-600">{{ mealLabel[g.meal_key] }}</span>
-                            <label :for="`ov-${g.key}`" class="flex-1">{{ g.food }} <span class="muted">(standard {{ fmtQty(g.quantity, g.unit) }})</span></label>
-                            <input :id="`ov-${g.key}`" v-model="form.overrides[g.key]" inputmode="decimal" class="input !w-24" :placeholder="String(Number(g.quantity)).replace('.', ',')" />
-                            <span class="w-8 text-sm">{{ g.unit }}</span>
+                        <h3 class="font-semibold">Personalizza menu</h3>
+                        <p class="muted">Quantità, sostituzione dell'alimento e alternative autorizzate (es. togliere il pesce per un'allergia). La modifica vale per l'alimento in quel pasto in tutti i giorni del menu. Il catalogo non viene modificato.</p>
+                        <datalist id="visit-foods"><option v-for="f in props.foods" :key="f" :value="f" /></datalist>
+                        <div v-for="g in groups" :key="g.key" :class="['border-b border-slate-100 py-1', changes(g) && 'bg-amber-50']">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="w-24 shrink-0 text-sm text-slate-600">{{ mealLabel[g.meal_key] }}</span>
+                                <label :for="`ov-${g.key}`" class="min-w-0 flex-1 basis-40">
+                                    <span :class="custom[g.key]?.food && 'line-through'">{{ g.food }}</span>
+                                    <strong v-if="custom[g.key]?.food"> {{ custom[g.key].food }}</strong>
+                                    <span class="muted"> ({{ g.mode === 'fixed' ? `standard ${fmtQty(g.quantity, g.unit)}` : 'quantità libera' }})</span>
+                                    <span v-if="custom[g.key]?.alts.length" class="block text-sm text-slate-700">oppure {{ custom[g.key].alts.filter((a) => a.food).map((a) => `${a.food} ${fmtQty(a.quantity, a.unit, a.mode)}`.trim()).join(' · ') }}</span>
+                                </label>
+                                <div class="ml-auto flex items-center gap-2">
+                                    <template v-if="g.mode === 'fixed'">
+                                        <input :id="`ov-${g.key}`" v-model="custom[g.key].quantity" inputmode="decimal" class="input !w-24" :placeholder="plain(g.quantity)" />
+                                        <span class="w-8 text-sm">{{ g.unit }}</span>
+                                    </template>
+                                    <button type="button" class="btn-secondary !min-h-9 !px-2 !py-1 text-sm" :aria-expanded="custom[g.key]?.open" :aria-label="`Alternative e sostituzione: ${g.food}`" @click="custom[g.key].open = !custom[g.key].open">Alternative</button>
+                                </div>
+                            </div>
+                            <div v-if="custom[g.key]?.open" class="mt-2 space-y-2 border-l-4 border-brand-100 pl-3">
+                                <label class="flex flex-wrap items-center gap-2 text-sm">Sostituisci {{ g.food }} con
+                                    <input v-model="custom[g.key].food" list="visit-foods" class="input !w-56" placeholder="(lascia vuoto per non cambiare)" :aria-label="`Sostituisci ${g.food} con`" />
+                                </label>
+                                <div v-for="(a, ai) in custom[g.key].alts" :key="ai" class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm text-slate-600">oppure</span>
+                                    <input v-model="a.food" list="visit-foods" class="input !w-48" placeholder="Alimento alternativo" :aria-label="`Alternativa ${Number(ai) + 1} a ${g.food}`" />
+                                    <template v-if="a.mode === 'fixed'">
+                                        <input v-model="a.quantity" inputmode="decimal" class="input !w-20" aria-label="Quantità alternativa" />
+                                        <input v-model="a.unit" class="input !w-16" aria-label="Unità alternativa" />
+                                    </template>
+                                    <span v-else class="text-sm">quantità libera</span>
+                                    <button type="button" class="btn-danger !min-h-9 !px-2 !py-1" :aria-label="`Togli alternativa ${a.food || Number(ai) + 1}`" @click="custom[g.key].alts.splice(ai, 1)">✕</button>
+                                </div>
+                                <button type="button" class="btn-secondary !min-h-9 !py-1 text-sm" @click="addAlt(g)">+ Alternativa</button>
+                            </div>
+                        </div>
+                        <div v-if="version.allowances?.length" class="space-y-2 pt-2">
+                            <h3 class="font-semibold">Da distribuire nella giornata (limite massimo)</h3>
+                            <div v-for="q in version.allowances" :key="q.id" :class="['flex flex-wrap items-center gap-2 border-b border-slate-100 py-1', allowanceChanges.some((x) => x.q.id === q.id) && 'bg-amber-50']">
+                                <label :for="`aq-${q.id}`" class="min-w-0 flex-1 basis-40">{{ q.food }} <span class="muted">(standard max {{ fmtQty(q.quantity, q.unit) }}<template v-if="q.portion_label"> = {{ plain(q.portions) }} {{ q.portion_label }}</template>)</span></label>
+                                <div class="ml-auto flex items-center gap-2">
+                                    <input :id="`aq-${q.id}`" v-model="allowanceCustom[q.id].quantity" inputmode="decimal" class="input !w-20" :placeholder="plain(q.quantity)" />
+                                    <span class="text-sm">{{ q.unit }}</span>
+                                    <template v-if="q.portion_label">
+                                        <span class="text-sm">=</span>
+                                        <input v-model="allowanceCustom[q.id].portions" inputmode="decimal" class="input !w-16" :placeholder="plain(q.portions)" :aria-label="`${q.food}: numero di ${q.portion_label}`" />
+                                        <span class="text-sm">{{ q.portion_label }}</span>
+                                    </template>
+                                </div>
+                            </div>
                         </div>
                         <Field id="instructions" label="Istruzioni per il paziente" v-slot="s"><textarea id="instructions" v-model="form.instructions" rows="2" class="input" :aria-describedby="s.describedby" /></Field>
                     </div>
@@ -175,7 +262,8 @@ const mealLabel: Record<string, string> = { colazione: 'Colazione', spuntino: 'S
                     <template v-else-if="mode === 'off_program'">Periodo fuori programma</template>
                     <template v-else>Nessun nuovo menu (controllo finale)</template>
                 </dd>
-                <template v-if="customized.length"><dt class="muted">Personalizzazioni</dt><dd><span v-for="g in customized" :key="g.key" class="block">{{ mealLabel[g.meal_key] }}: {{ g.food }} {{ fmtQty(g.quantity, g.unit) }} → {{ form.overrides[g.key] }} {{ g.unit }}</span></dd></template>
+                <template v-if="allowanceChanges.length"><dt class="muted">Quote giornaliere</dt><dd><span v-for="x in allowanceChanges" :key="x.q.id" class="block">{{ x.q.food }}: max {{ x.quantity ?? plain(x.q.quantity) }} {{ x.q.unit }}<template v-if="x.q.portion_label"> = {{ x.portions ?? plain(x.q.portions) }} {{ x.q.portion_label }}</template></span></dd></template>
+                <template v-if="customized.length"><dt class="muted">Personalizzazioni</dt><dd><span v-for="x in customized" :key="x.g.key" class="block">{{ describe(x) }}</span></dd></template>
             </dl>
             <p v-for="(m, k) in form.errors" :key="k" class="error">{{ m }}</p>
             <div class="flex gap-2">
