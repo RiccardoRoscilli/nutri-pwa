@@ -11,9 +11,9 @@ const nav = [
     { href: '/home', label: 'Home', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
     { href: '/patients', label: 'Pazienti', icon: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21a8 8 0 0 1 16 0' },
     { href: '/menus', label: 'Menu', icon: 'M4 6h16M4 12h16M4 18h10' },
-    { href: '/mfa/setup', label: 'Altro', icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v3m0 14v3M2 12h3m14 0h3' },
+    { href: '/studio', label: 'Altro', icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v3m0 14v3M2 12h3m14 0h3' },
 ];
-const active = (href: string) => url.value.startsWith(href) || (href === '/menus' && url.value.startsWith('/foods'));
+const active = (href: string) => url.value.startsWith(href) || (href === '/menus' && url.value.startsWith('/foods')) || (href === '/studio' && url.value.startsWith('/mfa'));
 const logout = () => router.post('/logout');
 </script>
 
@@ -29,7 +29,7 @@ const logout = () => router.post('/logout');
                         :class="['flex min-h-11 items-center gap-3 rounded-lg px-3', active(n.href) ? 'bg-brand-50 font-semibold text-brand-800' : 'text-slate-700 hover:bg-slate-100']"
                         :aria-current="active(n.href) ? 'page' : undefined">
                         <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path :d="n.icon" /></svg>
-                        {{ n.label === 'Altro' ? 'Sicurezza (MFA)' : n.label }}
+                        {{ n.label === 'Altro' ? 'Studio e sicurezza' : n.label }}
                     </Link>
                 </nav>
                 <div class="border-t border-slate-200 pt-3 text-sm">

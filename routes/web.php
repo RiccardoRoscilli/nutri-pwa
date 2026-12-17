@@ -35,6 +35,8 @@ Route::middleware(['auth', 'mfa'])->group(function () {
     Route::middleware('role:professional')->group(function () {
         Route::get('/home', [PatientController::class, 'home'])->name('pro.home');
         Route::get('/mfa/setup', [AuthController::class, 'mfaSetup'])->name('mfa.setup');
+        Route::get('/studio', [\App\Http\Controllers\Pro\StudioController::class, 'edit'])->name('studio.edit');
+        Route::patch('/studio', [\App\Http\Controllers\Pro\StudioController::class, 'update'])->name('studio.update');
         Route::post('/mfa/setup', [AuthController::class, 'mfaEnable']);
 
         Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
@@ -53,6 +55,8 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::post('/patients/{patient}/invitations', [PortalAdminController::class, 'invite'])->name('patients.invite');
         Route::delete('/patients/{patient}/account', [PortalAdminController::class, 'revoke'])->name('patients.revoke');
         Route::post('/patients/{patient}/goals', [PortalAdminController::class, 'goals'])->name('patients.goals');
+        Route::get('/patients/{patient}/documenti/privacy/stampa', [\App\Http\Controllers\Pro\ConsentFormController::class, 'privacy'])->name('patients.privacy-form');
+        Route::get('/allegati/{attachment}', [\App\Http\Controllers\Pro\AttachmentController::class, 'show'])->name('attachments.show');
         Route::post('/patients/{patient}/acknowledgements', [PortalAdminController::class, 'acknowledge'])->name('patients.acknowledge');
         Route::patch('/patient-events/{event}/review', [PortalAdminController::class, 'reviewEvent'])->name('patient-events.review');
 

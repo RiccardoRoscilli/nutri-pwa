@@ -86,7 +86,24 @@ const compareCodes = computed(() => {
 const cell = (r: any, code: string) => r.results.find((x: any) => x.test_code === code);
 
 // Documenti
-const ack = useForm({ document_version_id: props.documents.versions[0]?.id ?? '', explained_at: new Date().toISOString().slice(0, 10), mode: 'consegna_spiegazione' });
+const ack = useForm({ document_version_id: props.documents.versions[0]?.id ?? '', explained_at: new Date().toISOString().slice(0, 10), mode: 'consegna_spiegazione', file: null as File | null });
+const ackFile = ref<HTMLInputElement | null>(null);
+const missingConsents = computed(() => props.documents.consents.filter((c: any) => !c.signed_on));
+// Informativa e consenso si registrano di norma come firma: la modalità si imposta da sola, resta modificabile.
+const pickDocument = () => {
+    const kind = props.documents.versions.find((d: any) => d.id === ack.document_version_id)?.kind;
+    ack.mode = kind === 'privacy' || kind === 'consenso' ? 'firma' : 'consegna_spiegazione';
+};
+const signForm = (kind: string) => {
+    const v = props.documents.versions.find((d: any) => d.kind === kind);
+    if (v) { ack.document_version_id = v.id; ack.mode = 'firma'; }
+    document.getElementById('ack-doc')?.focus();
+};
+const submitAck = () => ack.post(`/patients/${props.patient.id}/acknowledgements`, {
+    preserveScroll: true, forceFormData: true,
+    onSuccess: () => { ack.file = null; if (ackFile.value) ackFile.value.value = ''; },
+});
+const MODE_LABELS: Record<string, string> = { consegna_spiegazione: 'consegna e spiegazione', consegna: 'solo consegna', firma: 'firmato' };
 
 // Portale
 const goals = useForm({ hydration_target: props.portal.hydration_target ?? '', weigh_days: [...props.portal.weigh_days] as number[], effective_from: new Date().toISOString().slice(0, 10) });
@@ -103,6 +120,9 @@ const confirm = (msg: string) => window.confirm(msg);
             <div><span class="muted">Ultimo controllo</span><div class="font-semibold">{{ last ? fmtDate(last.visited_at) : '—' }}</div></div>
             <div><span class="muted">Variazione complessiva</span><div class="font-semibold">{{ props.timeline.overall ? `${fmtDelta(props.timeline.overall.delta_kg)} (${fmtNum(props.timeline.overall.delta_pct, 2)}%)` : '—' }}</div></div>
             <div><span class="muted">Periodo in corso</span><div class="font-semibold">{{ props.timeline.current_period?.menu_code ?? (props.timeline.current_period ? 'Fuori programma' : 'Nessuno') }}</div></div>
+            <button v-if="missingConsents.length" type="button" class="basis-full rounded-lg bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 ring-1 ring-amber-300" @click="select('documenti')">
+                Manca la firma: {{ missingConsents.map((c: any) => c.label.toLowerCase()).join(' e ') }} →
+            </button>
         </section>
 
         <div v-if="result && result.visit_id" class="card border-brand-600" role="status">
@@ -242,14 +262,45 @@ const confirm = (msg: string) => window.confirm(msg);
                     <li v-if="!props.documents.prescriptions.length" class="muted">Nessun menu consegnato.</li>
                 </ul>
             </div>
+            <div class="card space-y-2">
+                <h2 class="font-semibold">Privacy e consenso informato</h2>
+                <ul class="space-y-2">
+                    <li v-for="c in props.documents.consents" :key="c.kind" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span :class="['inline-flex h-6 w-6 items-center justify-center rounded-full text-sm', c.signed_on ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']" aria-hidden="true">{{ c.signed_on ? '✓' : '!' }}</span>
+                        <span class="font-medium">{{ c.label }}</span>
+                        <a v-if="c.kind === 'privacy'" :href="`/patients/${props.patient.id}/documenti/privacy/stampa`" target="_blank" rel="noopener" class="text-sm underline">Stampa da firmare</a>
+                        <template v-if="c.signed_on">
+                            <span class="muted">firmato il {{ fmtDate(c.signed_on) }}</span>
+                            <a v-if="c.url" :href="c.url" target="_blank" rel="noopener" class="underline">Vedi copia firmata</a>
+                            <span v-else class="text-sm text-amber-800">copia firmata non caricata</span>
+                        </template>
+                        <template v-else>
+                            <span class="text-amber-800">manca la firma</span>
+                            <button type="button" class="text-sm underline" @click="signForm(c.kind)">Registra la firma</button>
+                        </template>
+                    </li>
+                </ul>
+            </div>
             <div class="card space-y-3">
                 <h2 class="font-semibold">Vademecum e informative</h2>
-                <ul><li v-for="a in props.documents.acknowledgements" :key="a.id">{{ a.title }} v{{ a.version }} — {{ fmtDate(a.explained_at) }} ({{ a.mode.replace('_', ' e ') }})</li>
-                    <li v-if="!props.documents.acknowledgements.length" class="muted">Nessuna consegna registrata.</li></ul>
-                <form class="grid gap-2 sm:grid-cols-4" @submit.prevent="ack.post(`/patients/${props.patient.id}/acknowledgements`, { preserveScroll: true })">
-                    <select v-model="ack.document_version_id" class="input sm:col-span-2" aria-label="Documento"><option v-for="d in props.documents.versions" :key="d.id" :value="d.id">{{ d.title }} v{{ d.version }}</option></select>
+                <ul class="space-y-1">
+                    <li v-for="a in props.documents.acknowledgements" :key="a.id">
+                        {{ a.title }} v{{ a.version }} — {{ fmtDate(a.explained_at) }} ({{ MODE_LABELS[a.mode] ?? a.mode }})
+                        <a v-if="a.attachment" :href="a.attachment.url" target="_blank" rel="noopener" class="ml-1 underline">{{ a.attachment.mime === 'application/pdf' ? 'PDF' : 'Foto' }}</a>
+                    </li>
+                    <li v-if="!props.documents.acknowledgements.length" class="muted">Nessuna consegna registrata.</li>
+                </ul>
+                <form class="grid gap-2 sm:grid-cols-4" @submit.prevent="submitAck">
+                    <select id="ack-doc" v-model="ack.document_version_id" class="input sm:col-span-2" aria-label="Documento" @change="pickDocument"><option v-for="d in props.documents.versions" :key="d.id" :value="d.id">{{ d.title }} v{{ d.version }}</option></select>
                     <input v-model="ack.explained_at" type="date" class="input" aria-label="Data" />
                     <select v-model="ack.mode" class="input" aria-label="Modalità"><option value="consegna_spiegazione">Consegna e spiegazione</option><option value="consegna">Solo consegna</option><option value="firma">Firma</option></select>
+                    <div class="sm:col-span-4">
+                        <label for="ack-file" class="label">Copia firmata (PDF o foto, facoltativa)</label>
+                        <input id="ack-file" ref="ackFile" type="file" accept="application/pdf,image/*" class="block w-full text-sm" @change="ack.file = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+                        <p class="muted mt-1 text-xs">Dal telefono puoi scegliere un PDF o scattare una foto del foglio firmato. Il file resta nell'archivio privato dell'app.</p>
+                    </div>
+                    <p v-if="ack.progress" class="muted sm:col-span-4">Caricamento {{ ack.progress.percentage }}%</p>
+                    <p v-for="(m, k) in ack.errors" :key="k" class="error sm:col-span-4">{{ m }}</p>
                     <button class="btn-secondary sm:col-span-4 sm:w-fit" :disabled="ack.processing || !online">Registra consegna</button>
                 </form>
             </div>

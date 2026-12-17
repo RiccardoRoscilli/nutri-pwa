@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pro;
 
 use App\Domain\Audit\Audit;
 use App\Http\Controllers\Controller;
+use App\Models\Attachment;
 use App\Models\DocumentAcknowledgement;
 use App\Models\DocumentVersion;
 use App\Models\GoalAssignment;
@@ -118,10 +119,33 @@ class PortalAdminController extends Controller
             'document_version_id' => 'required|exists:document_versions,id',
             'explained_at' => 'required|date|before_or_equal:today',
             'mode' => 'required|in:consegna_spiegazione,consegna,firma',
+            // Copia firmata (PDF o foto): tipo verificato sul contenuto, non sull'estensione.
+            'file' => 'nullable|file|max:15360|mimetypes:application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif',
+        ], [
+            'file.mimetypes' => 'Carica un PDF o una foto (JPG, PNG, HEIC).',
+            'file.max' => 'Il file supera i 15 MB.',
         ]);
-        $a = DocumentAcknowledgement::create($data + ['patient_id' => $patient->id, 'author_id' => $request->user()->id]);
-        Audit::log('document.acknowledged', $a);
+        $file = $request->file('file');
+        unset($data['file']);
 
-        return back()->with('success', 'Consegna registrata.');
+        $a = DB::transaction(function () use ($data, $file, $patient, $request) {
+            if ($file) {
+                // Nome casuale nello storage privato: il nome originale resta solo nel database.
+                $path = $file->storeAs("patients/{$patient->public_id}/documenti", Str::uuid().'.'.($file->guessExtension() ?: 'bin'), 'local');
+                $att = Attachment::create([
+                    'patient_id' => $patient->id, 'original_name' => Str::limit($file->getClientOriginalName(), 200, ''),
+                    'private_path' => $path, 'mime' => $file->getMimeType(), 'size' => $file->getSize(),
+                    'hash' => hash_file('sha256', $file->getRealPath()), 'author_id' => $request->user()->id,
+                ]);
+                Audit::log('attachment.uploaded', $att);
+                $data['attachment_id'] = $att->id;
+            }
+            $a = DocumentAcknowledgement::create($data + ['patient_id' => $patient->id, 'author_id' => $request->user()->id]);
+            Audit::log('document.acknowledged', $a);
+
+            return $a;
+        });
+
+        return back()->with('success', $a->attachment_id ? 'Consegna registrata con la copia firmata.' : 'Consegna registrata.');
     }
 }

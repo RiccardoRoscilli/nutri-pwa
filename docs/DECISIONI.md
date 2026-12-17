@@ -66,6 +66,24 @@
    e farli leggere a revisori umani. I referti sono dati sanitari (art. 9 GDPR). Con fatturazione attiva sul progetto
    Google Cloud i contenuti non vengono usati per i prodotti: serve comunque l'accordo sul trattamento dei dati e
    l'indicazione nell'informativa ai pazienti.
+21. **Informativa privacy e consenso informato** (scheda Documenti): sono due documenti distinti, come chiedono le
+   specifiche (§5, §9: il consenso clinico non coincide con la base giuridica privacy). Ognuno risulta "firmato" solo
+   con una registrazione in modalità "Firma"; la semplice consegna non basta. Alla registrazione si può allegare la
+   copia firmata (PDF o foto, max 15 MB, tipo verificato sul contenuto): resta nello storage privato con nome casuale
+   e impronta SHA-256, si apre solo dalla scheda con autorizzazione, `Cache-Control: no-store` e registro degli accessi.
+   Se manca una delle due firme, la testata della scheda lo segnala. I testi dei due documenti sono segnaposto da
+   sostituire con quelli definitivi. Manca ancora la scansione antivirus degli allegati richiesta dalle specifiche:
+   da aggiungere prima del go-live (es. ClamAV sul server).
+22. **Informativa privacy da firmare** (Documenti → «Stampa da firmare»): è il modello fornito dalla cliente
+   (art. 13 GDPR), già compilato con nome, luogo e data di nascita, codice fiscale e data di oggi, e con i dati dello
+   studio compilati dalla professionista in Altro → Dati dello studio (salvati sul suo utente; `config/studio.php` dà
+   solo i valori di riserva; senza titolare si usa il nome della professionista). Le note a
+   piè di pagina del modello sono istruzioni per la professionista e non vengono stampate. Il punto sull'invio al
+   Sistema Tessera Sanitaria si toglie dalla stessa pagina. Per i minori di 18 anni compare il blocco per i genitori:
+   nell'anagrafica, se il paziente è minorenne, si compilano fino a due genitori o tutori (nome, luogo e data di
+   nascita), che finiscono nel documento insieme ai dati del minore. Per i maggiorenni non vengono conservati. I dati mancanti restano come riga da compilare a mano e sono
+   elencati sopra il documento (solo a schermo). L'anagrafica ha ora il campo «Luogo di nascita».
+   Il modello di consenso informato non è ancora stato fornito.
 
 ## Fuori dall'MVP (da fare prima del go-live)
 
