@@ -1,49 +1,29 @@
 @php
+    // Riga da compilare a mano quando il dato manca.
     $blank = fn (?string $v, int $len = 22) => filled($v) ? e($v) : str_repeat('_', $len);
     $s = $studio;
-    $titolare = $s['titolare'] ?: ($owner ? 'la '.$owner : null);
     $born = $patient->birth_date?->format('d/m/Y');
-    $guardians = collect($patient->guardians ?? [])->filter(fn ($g) => filled($g['name'] ?? null))->values();
-    $gDate = fn ($g) => filled($g['birth_date'] ?? null) ? \Illuminate\Support\Carbon::parse($g['birth_date'])->format('d/m/Y') : null;
+    $f = $patient->sex === 'F';
 @endphp
 <!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Informativa privacy – {{ $patient->last_name }} {{ $patient->first_name }}</title>
 <style>
-    @page { size: A4; margin: 20mm 18mm; }
-    body { font-family: "Times New Roman", Times, serif; color: #000; font-size: 12pt; line-height: 1.4; margin: 0 auto; max-width: 174mm; padding: 12px; }
-    h1 { font-size: 13pt; text-align: center; margin: 0 0 18px; }
-    p { margin: 0 0 10px; text-align: justify; }
-    .fill { font-weight: 600; }
-    .sign { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 22px; }
-    .sign span { white-space: nowrap; }
-    .block { break-inside: avoid; margin-top: 26px; }
-    footer { font-family: system-ui, Arial, sans-serif; font-size: 8pt; color: #475569; margin-top: 30px; border-top: 1px solid #cbd5e1; padding-top: 4px; }
-    .noprint { font-family: system-ui, Arial, sans-serif; margin-bottom: 16px; padding: 10px 12px; background: #f1f5f9; border-radius: 6px; font-size: 11pt; }
-    .noprint ul { margin: 6px 0 0 18px; padding: 0; }
-    @media print { .noprint { display: none; } body { padding: 0; } }
+    @page { size: A4; margin: 22mm 20mm 18mm; }
+    body { font-family: "Times New Roman", Times, serif; color: #000; font-size: 11.5pt; line-height: 1.38; margin: 0; }
+    h1 { font-size: 12.5pt; text-align: center; margin: 0 0 16px; }
+    p { margin: 0 0 9px; text-align: justify; }
+    .fill { font-weight: bold; }
+    .block { page-break-inside: avoid; margin-top: 22px; }
+    table.sign { width: 100%; margin-top: 18px; border-collapse: collapse; }
+    table.sign td { padding: 0; vertical-align: bottom; }
+    .footer { position: fixed; bottom: -10mm; left: 0; right: 0; font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #475569; border-top: 0.5pt solid #94a3b8; padding-top: 2px; }
 </style>
 </head>
 <body>
-<div class="noprint">
-    <button onclick="window.print()" style="font-size:14pt;padding:8px 16px">Stampa</button>
-    Fai firmare il foglio, poi caricane la foto o la scansione nella scheda Documenti → «Registra la firma».
-    @php
-        $missing = array_filter([
-            ! $patient->birth_place ? 'luogo di nascita del paziente (scheda Profilo)' : null,
-            ! $patient->birth_date ? 'data di nascita del paziente (scheda Profilo)' : null,
-            ! $titolare ? 'titolare del trattamento (Altro → Dati dello studio)' : null,
-            ! $s['citta'] || ! $s['via'] ? 'indirizzo dello studio (Altro → Dati dello studio)' : null,
-            $minor && ! $guardians ? 'genitori o tutori del minore (scheda Profilo)' : null,
-        ]);
-    @endphp
-    @if($missing)
-        <div style="margin-top:6px;color:#92400e">Righe da completare a mano perché mancano:<ul>@foreach($missing as $m)<li>{{ $m }}</li>@endforeach</ul></div>
-    @endif
-</div>
+<div class="footer">{{ $version?->title ?? 'Informativa privacy' }} v{{ $version?->version ?? '—' }} · rif. paziente {{ $patient->public_id }} · generato il {{ $today }}</div>
 
 <h1>Informativa ai sensi dell’art. 13 Regolamento UE 679/2016</h1>
 
@@ -65,26 +45,24 @@
 
 @if(! $minor)
 <div class="block">
-    <p>{{ $patient->sex === 'F' ? 'La sottoscritta' : 'Il sottoscritto' }} <span class="fill">{{ $patient->first_name }} {{ $patient->last_name }}</span>,
-        {{ $patient->sex === 'F' ? 'nata' : 'nato' }} a <span class="fill">{!! $blank($patient->birth_place, 16) !!}</span> il <span class="fill">{!! $blank($born, 12) !!}</span>@if($patient->tax_code), codice fiscale <span class="fill">{{ strtoupper($patient->tax_code) }}</span>@endif,
-        dopo avere letto la superiore informativa, dà il consenso al trattamento dei dati che {{ $patient->sex === 'F' ? 'la' : 'lo' }} riguardano per le finalità ivi indicate.</p>
-    <div class="sign"><span>Data <span class="fill">{{ now()->timezone('Europe/Rome')->format('d/m/Y') }}</span></span><span>Firma leggibile ____________________________________</span></div>
+    <p>{{ $f ? 'La sottoscritta' : 'Il sottoscritto' }} <span class="fill">{{ $patient->first_name }} {{ $patient->last_name }}</span>,
+        {{ $f ? 'nata' : 'nato' }} a <span class="fill">{!! $blank($patient->birth_place, 16) !!}</span> il <span class="fill">{!! $blank($born, 12) !!}</span>@if($patient->tax_code), codice fiscale <span class="fill">{{ strtoupper($patient->tax_code) }}</span>@endif,
+        dopo avere letto la superiore informativa, dà il consenso al trattamento dei dati che {{ $f ? 'la' : 'lo' }} riguardano per le finalità ivi indicate.</p>
+    <table class="sign"><tr><td>Data <span class="fill">{{ $today }}</span></td><td style="text-align:right">Firma leggibile ________________________________</td></tr></table>
 </div>
 @else
 <div class="block">
     <p>I sottoscritti</p>
     @foreach([0, 1] as $k)
         @php $g = $guardians[$k] ?? null; @endphp
-        <p><span class="fill">{!! $blank($g['name'] ?? null, 36) !!}</span>, nato/a a <span class="fill">{!! $blank($g['birth_place'] ?? null, 16) !!}</span> il <span class="fill">{!! $blank($g ? $gDate($g) : null, 12) !!}</span></p>
+        <p><span class="fill">{!! $blank($g['name'] ?? null, 36) !!}</span>, nato/a a <span class="fill">{!! $blank($g['birth_place'] ?? null, 16) !!}</span> il <span class="fill">{!! $blank($g['birth_date_it'] ?? null, 12) !!}</span></p>
     @endforeach
-    <p>esercenti la responsabilità genitoriale {{ $patient->sex === 'F' ? 'della minore' : 'del minore' }}
-        <span class="fill">{{ $patient->first_name }} {{ $patient->last_name }}</span>, {{ $patient->sex === 'F' ? 'nata' : 'nato' }} a <span class="fill">{!! $blank($patient->birth_place, 16) !!}</span> il <span class="fill">{!! $blank($born, 12) !!}</span>@if($patient->tax_code), codice fiscale <span class="fill">{{ strtoupper($patient->tax_code) }}</span>@endif,
-        dopo avere letto la superiore informativa, danno il consenso al trattamento dei dati che {{ $patient->sex === 'F' ? 'la' : 'lo' }} riguardano per le finalità ivi indicate.</p>
-    <div class="sign"><span>Data <span class="fill">{{ now()->timezone('Europe/Rome')->format('d/m/Y') }}</span></span><span>Firma leggibile ____________________________________</span></div>
-    <div class="sign"><span>Data <span class="fill">{{ now()->timezone('Europe/Rome')->format('d/m/Y') }}</span></span><span>Firma leggibile ____________________________________</span></div>
+    <p>esercenti la responsabilità genitoriale {{ $f ? 'della minore' : 'del minore' }}
+        <span class="fill">{{ $patient->first_name }} {{ $patient->last_name }}</span>, {{ $f ? 'nata' : 'nato' }} a <span class="fill">{!! $blank($patient->birth_place, 16) !!}</span> il <span class="fill">{!! $blank($born, 12) !!}</span>@if($patient->tax_code), codice fiscale <span class="fill">{{ strtoupper($patient->tax_code) }}</span>@endif,
+        dopo avere letto la superiore informativa, danno il consenso al trattamento dei dati che {{ $f ? 'la' : 'lo' }} riguardano per le finalità ivi indicate.</p>
+    <table class="sign"><tr><td>Data <span class="fill">{{ $today }}</span></td><td style="text-align:right">Firma leggibile ________________________________</td></tr></table>
+    <table class="sign"><tr><td>Data <span class="fill">{{ $today }}</span></td><td style="text-align:right">Firma leggibile ________________________________</td></tr></table>
 </div>
 @endif
-
-<footer>{{ $version?->title ?? 'Informativa privacy' }} v{{ $version?->version ?? '—' }} · rif. paziente {{ $patient->public_id }} · stampato il {{ now()->timezone('Europe/Rome')->format('d/m/Y') }}</footer>
 </body>
 </html>

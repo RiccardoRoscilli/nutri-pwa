@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Documents\PrivacyForm;
 use App\Models\Attachment;
 use App\Models\DocumentVersion;
 use App\Models\Patient;
@@ -37,6 +38,12 @@ class ConsentDocumentsTest extends TestCase
     {
         return $this->actingAs($this->pro)->post("/patients/{$this->patient->public_id}/acknowledgements",
             array_filter(['document_version_id' => $doc->id, 'explained_at' => now()->toDateString(), 'mode' => $mode, 'file' => $file]));
+    }
+
+    /** Il testo del PDF: la vista che dompdf impagina, con gli stessi dati. */
+    private function form(): string
+    {
+        return view('print.privacy', PrivacyForm::data($this->patient->fresh()))->render();
     }
 
     private function consents(): array
@@ -105,22 +112,31 @@ class ConsentDocumentsTest extends TestCase
         config(['studio.titolare' => 'la Dott.ssa Anna Verdi', 'studio.citta' => 'Roma', 'studio.via' => 'Appia', 'studio.civico' => '12', 'studio.tessera_sanitaria' => false]);
         $this->patient->update(['first_name' => 'Giulia', 'last_name' => 'Bianchi', 'sex' => 'F', 'birth_place' => 'Napoli', 'birth_date' => '1980-05-04', 'tax_code' => 'bncglu80e44f839x']);
 
-        $res = $this->actingAs($this->pro)->get("/patients/{$this->patient->public_id}/documenti/privacy/stampa")->assertOk();
+        // Il PDF si scarica, generato sul server.
+        $res = $this->actingAs($this->pro)->get("/patients/{$this->patient->public_id}/documenti/informativa-privacy.pdf")->assertOk();
+        $this->assertSame('application/pdf', $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment; filename="Informativa privacy - Bianchi Giulia.pdf"', $res->headers->get('Content-Disposition'));
         $this->assertStringContainsString('no-store', $res->headers->get('Cache-Control'));
-        $res->assertSee('La sottoscritta', false)->assertSee('Giulia Bianchi')->assertSee('nata a <span class="fill">Napoli</span> il <span class="fill">04/05/1980</span>', false)
-            ->assertSee('BNCGLU80E44F839X')->assertSee('la Dott.ssa Anna Verdi')->assertSee('Appia')
-            ->assertDontSee('Sistema Tessera Sanitaria')->assertDontSee('esercenti la responsabilità genitoriale')
-            ->assertDontSee('Righe da completare a mano');
-        $this->assertDatabaseHas('audit_logs', ['action' => 'document.printed']);
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'document.exported']);
+
+        $html = $this->form();
+        foreach (['La sottoscritta', 'Giulia Bianchi', 'nata a <span class="fill">Napoli</span> il <span class="fill">04/05/1980</span>', 'BNCGLU80E44F839X', 'la Dott.ssa Anna Verdi', 'Appia'] as $t) {
+            $this->assertStringContainsString($t, $html);
+        }
+        $this->assertStringNotContainsString('Sistema Tessera Sanitaria', $html);
+        $this->assertStringNotContainsString('esercenti la responsabilità genitoriale', $html);
+        $this->assertSame([], PrivacyForm::missing($this->patient->fresh()));
 
         // Minore: firmano i genitori, i dati del minore sono precompilati.
         $this->patient->update(['birth_date' => now()->subYears(12)->toDateString(), 'birth_place' => null]);
-        $this->actingAs($this->pro)->get("/patients/{$this->patient->public_id}/documenti/privacy/stampa")->assertOk()
-            ->assertSee('esercenti la responsabilità genitoriale della minore')->assertSee('Righe da completare a mano')
-            ->assertSee('luogo di nascita del paziente');
+        $this->assertStringContainsString('esercenti la responsabilità genitoriale della minore', $this->form());
+        $missing = PrivacyForm::missing($this->patient->fresh());
+        $this->assertContains('luogo di nascita del paziente (scheda Profilo)', $missing);
+        $this->assertContains('genitori o tutori del minore (scheda Profilo)', $missing);
 
         $other = User::factory()->create(['role' => 'professional']);
-        $this->actingAs($other)->get("/patients/{$this->patient->public_id}/documenti/privacy/stampa")->assertForbidden();
+        $this->actingAs($other)->get("/patients/{$this->patient->public_id}/documenti/informativa-privacy.pdf")->assertForbidden();
     }
 
     public function test_birth_place_is_saved_with_the_profile(): void
@@ -138,9 +154,11 @@ class ConsentDocumentsTest extends TestCase
             'civico' => '7', 'finalita' => 'consulenza nutrizionale', 'tessera_sanitaria' => false])->assertSessionHasNoErrors();
         $this->assertSame('la Dott.ssa Sara Blu', $this->pro->fresh()->studio['titolare']);
 
-        $this->actingAs($this->pro)->get("/patients/{$this->patient->public_id}/documenti/privacy/stampa")->assertOk()
-            ->assertSee('la Dott.ssa Sara Blu')->assertSee('Milano')->assertSee('Dante')->assertSee('consulenza nutrizionale')
-            ->assertDontSee('Sistema Tessera Sanitaria');
+        $html = $this->form();
+        foreach (['la Dott.ssa Sara Blu', 'Milano', 'Dante', 'consulenza nutrizionale'] as $t) {
+            $this->assertStringContainsString($t, $html);
+        }
+        $this->assertStringNotContainsString('Sistema Tessera Sanitaria', $html);
     }
 
     public function test_guardians_are_kept_only_for_minors_and_printed(): void
@@ -152,9 +170,11 @@ class ConsentDocumentsTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame([['name' => 'Paola Gialli', 'birth_place' => 'Lecce', 'birth_date' => '1985-03-02']], $this->patient->fresh()->guardians);
 
-        $this->actingAs($this->pro)->get("/patients/{$this->patient->public_id}/documenti/privacy/stampa")->assertOk()
-            ->assertSee('Paola Gialli')->assertSee('Lecce')->assertSee('02/03/1985')->assertSee('responsabilità genitoriale del minore')
-            ->assertDontSee('genitori o tutori del minore (scheda Profilo)');
+        $html = $this->form();
+        foreach (['Paola Gialli', 'Lecce', '02/03/1985', 'responsabilità genitoriale del minore'] as $t) {
+            $this->assertStringContainsString($t, $html);
+        }
+        $this->assertNotContains('genitori o tutori del minore (scheda Profilo)', PrivacyForm::missing($this->patient->fresh()));
 
         // Diventato maggiorenne (o data corretta): i genitori non servono più.
         $this->actingAs($this->pro)->patch("/patients/{$this->patient->public_id}", $base + ['birth_date' => '1990-01-01', 'guardians' => $guardians])

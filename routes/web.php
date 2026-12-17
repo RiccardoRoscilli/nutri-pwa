@@ -55,7 +55,7 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::post('/patients/{patient}/invitations', [PortalAdminController::class, 'invite'])->name('patients.invite');
         Route::delete('/patients/{patient}/account', [PortalAdminController::class, 'revoke'])->name('patients.revoke');
         Route::post('/patients/{patient}/goals', [PortalAdminController::class, 'goals'])->name('patients.goals');
-        Route::get('/patients/{patient}/documenti/privacy/stampa', [\App\Http\Controllers\Pro\ConsentFormController::class, 'privacy'])->name('patients.privacy-form');
+        Route::get('/patients/{patient}/documenti/informativa-privacy.pdf', [\App\Http\Controllers\Pro\ConsentFormController::class, 'privacy'])->name('patients.privacy-form');
         Route::get('/allegati/{attachment}', [\App\Http\Controllers\Pro\AttachmentController::class, 'show'])->name('attachments.show');
         Route::post('/patients/{patient}/acknowledgements', [PortalAdminController::class, 'acknowledge'])->name('patients.acknowledge');
         Route::patch('/patient-events/{event}/review', [PortalAdminController::class, 'reviewEvent'])->name('patient-events.review');

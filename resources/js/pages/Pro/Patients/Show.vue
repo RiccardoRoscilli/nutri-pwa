@@ -268,7 +268,7 @@ const confirm = (msg: string) => window.confirm(msg);
                     <li v-for="c in props.documents.consents" :key="c.kind" class="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span :class="['inline-flex h-6 w-6 items-center justify-center rounded-full text-sm', c.signed_on ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']" aria-hidden="true">{{ c.signed_on ? '✓' : '!' }}</span>
                         <span class="font-medium">{{ c.label }}</span>
-                        <a v-if="c.kind === 'privacy'" :href="`/patients/${props.patient.id}/documenti/privacy/stampa`" target="_blank" rel="noopener" class="text-sm underline">Stampa da firmare</a>
+                        <a v-if="c.kind === 'privacy'" :href="`/patients/${props.patient.id}/documenti/informativa-privacy.pdf`" class="text-sm underline">Scarica PDF da firmare</a>
                         <template v-if="c.signed_on">
                             <span class="muted">firmato il {{ fmtDate(c.signed_on) }}</span>
                             <a v-if="c.url" :href="c.url" target="_blank" rel="noopener" class="underline">Vedi copia firmata</a>
@@ -280,6 +280,10 @@ const confirm = (msg: string) => window.confirm(msg);
                         </template>
                     </li>
                 </ul>
+                <div v-if="props.documents.privacy_missing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
+                    Nel PDF dell'informativa restano righe da compilare a mano perché mancano:
+                    <ul class="ml-5 list-disc"><li v-for="m in props.documents.privacy_missing" :key="m">{{ m }}</li></ul>
+                </div>
             </div>
             <div class="card space-y-3">
                 <h2 class="font-semibold">Vademecum e informative</h2>

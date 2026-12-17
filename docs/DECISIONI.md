@@ -74,7 +74,8 @@
    Se manca una delle due firme, la testata della scheda lo segnala. I testi dei due documenti sono segnaposto da
    sostituire con quelli definitivi. Manca ancora la scansione antivirus degli allegati richiesta dalle specifiche:
    da aggiungere prima del go-live (es. ClamAV sul server).
-22. **Informativa privacy da firmare** (Documenti → «Stampa da firmare»): è il modello fornito dalla cliente
+22. **Informativa privacy da firmare** (Documenti → «Scarica PDF da firmare»): PDF generato sul server con dompdf
+   (`barryvdh/laravel-dompdf`, nessun servizio esterno) dal modello fornito dalla cliente
    (art. 13 GDPR), già compilato con nome, luogo e data di nascita, codice fiscale e data di oggi, e con i dati dello
    studio compilati dalla professionista in Altro → Dati dello studio (salvati sul suo utente; `config/studio.php` dà
    solo i valori di riserva; senza titolare si usa il nome della professionista). Le note a
@@ -82,7 +83,7 @@
    Sistema Tessera Sanitaria si toglie dalla stessa pagina. Per i minori di 18 anni compare il blocco per i genitori:
    nell'anagrafica, se il paziente è minorenne, si compilano fino a due genitori o tutori (nome, luogo e data di
    nascita), che finiscono nel documento insieme ai dati del minore. Per i maggiorenni non vengono conservati. I dati mancanti restano come riga da compilare a mano e sono
-   elencati sopra il documento (solo a schermo). L'anagrafica ha ora il campo «Luogo di nascita».
+   elencati nella scheda Documenti, sotto lo stato dei consensi. L'anagrafica ha ora il campo «Luogo di nascita».
    Il modello di consenso informato non è ancora stato fornito.
 
 ## Fuori dall'MVP (da fare prima del go-live)
