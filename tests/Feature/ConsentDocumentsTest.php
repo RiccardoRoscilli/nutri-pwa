@@ -181,4 +181,34 @@ class ConsentDocumentsTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertNull($this->patient->fresh()->guardians);
     }
+
+    public function test_consent_form_is_a_draft_until_approved(): void
+    {
+        $this->patient->update(['first_name' => 'Giulia', 'last_name' => 'Bianchi', 'sex' => 'F', 'birth_place' => 'Napoli', 'birth_date' => '1980-05-04']);
+        $render = fn () => view('print.consenso', \App\Domain\Documents\ConsentForm::data($this->patient->fresh()))->render();
+
+        $res = $this->actingAs($this->pro)->get("/patients/{$this->patient->public_id}/documenti/consenso-informato.pdf")->assertOk();
+        $this->assertSame('application/pdf', $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('Consenso informato - Bianchi Giulia.pdf', $res->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+
+        $html = $render();
+        $this->assertStringContainsString('BOZZA DA VALIDARE', $html);
+        $this->assertStringContainsString('La sottoscritta', $html);
+        $this->assertStringContainsString('nata a <span class="fill">Napoli</span>', $html);
+        $this->assertStringContainsString('Legge 22 dicembre 2017, n. 219', $html);
+        $this->assertContains("iscrizione all'Albo (Altro → Dati dello studio)", \App\Domain\Documents\ConsentForm::missing($this->patient->fresh()));
+
+        $this->actingAs($this->pro)->patch('/studio', ['titolare' => 'la Dott.ssa Sara Blu', 'albo' => 'Ordine dei Biologi, sez. A n. AA_1', 'citta' => 'Milano',
+            'via' => 'Dante', 'civico' => '7', 'finalita' => 'consulenza nutrizionale', 'tessera_sanitaria' => true, 'consenso_approvato' => true])->assertSessionHasNoErrors();
+        $html = $render();
+        $this->assertStringNotContainsString('BOZZA DA VALIDARE', $html);
+        $this->assertStringContainsString('Professionista: <span class="fill">Dott.ssa Sara Blu</span>', $html);
+        $this->assertStringContainsString('Ordine dei Biologi, sez. A n. AA_1', $html);
+        $this->assertStringContainsString('Milano, via Dante n. 7', $html);
+        $this->assertSame([], \App\Domain\Documents\ConsentForm::missing($this->patient->fresh()));
+
+        $other = User::factory()->create(['role' => 'professional']);
+        $this->actingAs($other)->get("/patients/{$this->patient->public_id}/documenti/consenso-informato.pdf")->assertForbidden();
+    }
 }

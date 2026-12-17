@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { router, useForm, usePage } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import ProLayout from '@/layouts/ProLayout.vue';
 import PatientForm from '@/components/PatientForm.vue';
 import PeriodCard from '@/components/PeriodCard.vue';
@@ -88,6 +88,7 @@ const cell = (r: any, code: string) => r.results.find((x: any) => x.test_code ==
 // Documenti
 const ack = useForm({ document_version_id: props.documents.versions[0]?.id ?? '', explained_at: new Date().toISOString().slice(0, 10), mode: 'consegna_spiegazione', file: null as File | null });
 const ackFile = ref<HTMLInputElement | null>(null);
+const formsMissing = computed(() => [...new Set([...props.documents.forms.privacy.missing, ...props.documents.forms.consenso.missing])]);
 const missingConsents = computed(() => props.documents.consents.filter((c: any) => !c.signed_on));
 // Informativa e consenso si registrano di norma come firma: la modalità si imposta da sola, resta modificabile.
 const pickDocument = () => {
@@ -268,7 +269,7 @@ const confirm = (msg: string) => window.confirm(msg);
                     <li v-for="c in props.documents.consents" :key="c.kind" class="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span :class="['inline-flex h-6 w-6 items-center justify-center rounded-full text-sm', c.signed_on ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']" aria-hidden="true">{{ c.signed_on ? '✓' : '!' }}</span>
                         <span class="font-medium">{{ c.label }}</span>
-                        <a v-if="c.kind === 'privacy'" :href="`/patients/${props.patient.id}/documenti/informativa-privacy.pdf`" class="text-sm underline">Scarica PDF da firmare</a>
+                        <a v-if="props.documents.forms[c.kind]" :href="props.documents.forms[c.kind].url" class="text-sm underline">Scarica PDF da firmare<template v-if="props.documents.forms[c.kind].draft"> (bozza)</template></a>
                         <template v-if="c.signed_on">
                             <span class="muted">firmato il {{ fmtDate(c.signed_on) }}</span>
                             <a v-if="c.url" :href="c.url" target="_blank" rel="noopener" class="underline">Vedi copia firmata</a>
@@ -280,9 +281,13 @@ const confirm = (msg: string) => window.confirm(msg);
                         </template>
                     </li>
                 </ul>
-                <div v-if="props.documents.privacy_missing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
-                    Nel PDF dell'informativa restano righe da compilare a mano perché mancano:
-                    <ul class="ml-5 list-disc"><li v-for="m in props.documents.privacy_missing" :key="m">{{ m }}</li></ul>
+                <p v-if="props.documents.forms.consenso.draft" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
+                    Il testo del consenso informato è una bozza da validare: il PDF lo riporta finché non lo approvi in
+                    <Link href="/studio" class="underline">Altro → Dati dello studio</Link>.
+                </p>
+                <div v-if="formsMissing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
+                    Nei PDF da firmare restano righe da compilare a mano perché mancano:
+                    <ul class="ml-5 list-disc"><li v-for="m in formsMissing" :key="m">{{ m }}</li></ul>
                 </div>
             </div>
             <div class="card space-y-3">

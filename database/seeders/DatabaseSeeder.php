@@ -49,7 +49,7 @@ class DatabaseSeeder extends Seeder
 
         DocumentVersion::create(['kind' => 'vademecum', 'version' => '1.0', 'title' => 'Vademecum (segnaposto, testo da acquisire)', 'published_at' => now()]);
         DocumentVersion::create(['kind' => 'privacy', 'version' => '1.0', 'title' => 'Informativa privacy (segnaposto)', 'published_at' => now()]);
-        DocumentVersion::firstOrCreate(['kind' => 'consenso', 'version' => '1.0'], ['title' => 'Consenso informato (segnaposto, testo da acquisire)', 'published_at' => now()]);
+        DocumentVersion::firstOrCreate(['kind' => 'consenso', 'version' => '1.0'], ['title' => 'Consenso informato alla consulenza nutrizionale', 'published_at' => now()]);
 
         // --- Menu di ESEMPIO (struttura tecnica, contenuti fittizi) ---
         $example = [

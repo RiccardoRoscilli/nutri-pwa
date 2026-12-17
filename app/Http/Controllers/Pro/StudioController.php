@@ -20,11 +20,13 @@ class StudioController extends Controller
     {
         $data = $request->validate([
             'titolare' => 'required|string|max:150',
+            'albo' => 'nullable|string|max:200',
             'citta' => 'required|string|max:100',
             'via' => 'required|string|max:150',
             'civico' => 'nullable|string|max:10',
             'finalita' => 'required|string|max:200',
             'tessera_sanitaria' => 'boolean',
+            'consenso_approvato' => 'boolean',
         ], [
             'titolare.required' => 'Indica il titolare del trattamento.',
             'citta.required' => 'Indica la città dello studio.',

@@ -84,7 +84,15 @@
    nell'anagrafica, se il paziente è minorenne, si compilano fino a due genitori o tutori (nome, luogo e data di
    nascita), che finiscono nel documento insieme ai dati del minore. Per i maggiorenni non vengono conservati. I dati mancanti restano come riga da compilare a mano e sono
    elencati nella scheda Documenti, sotto lo stato dei consensi. L'anagrafica ha ora il campo «Luogo di nascita».
-   Il modello di consenso informato non è ancora stato fornito.
+23. **Consenso informato alla consulenza nutrizionale** (Documenti → «Scarica PDF da firmare»): l'Ordine dei Biologi
+   non pubblica un modello ufficiale (FNOB pubblica l'informativa privacy; il vademecum ONB contiene solo un consenso
+   ai dati basato sul D.Lgs. 196/03, superato). Il testo dell'app è una bozza scritta per la prestazione (L. 219/2017):
+   cosa comprende, limiti del biologo nutrizionista (niente diagnosi né farmaci, non sostituisce le cure mediche),
+   benefici e possibili disagi, impegni del paziente (patologie, farmaci, allergie), libertà di rifiutare o
+   interrompere; blocco per i genitori dei minori. Finché la professionista non lo approva in Altro → Dati dello
+   studio, il PDF riporta «Bozza da validare» e la scheda Documenti lo segnala. Intestazione con professionista,
+   iscrizione all'Albo (nuovo campo dello studio) e indirizzo. **Va fatto validare** (professionista ed eventuale
+   consulente legale) prima dell'uso.
 
 ## Fuori dall'MVP (da fare prima del go-live)
 

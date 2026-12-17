@@ -112,7 +112,11 @@ class PatientController extends Controller
                     'attachment' => $a->attachment ? ['url' => route('attachments.show', $a->attachment), 'name' => $a->attachment->original_name, 'mime' => $a->attachment->mime] : null,
                 ]),
                 'consents' => $this->consents($acks),
-                'privacy_missing' => \App\Domain\Documents\PrivacyForm::missing($patient),
+                'forms' => [
+                    'privacy' => ['url' => route('patients.privacy-form', $patient), 'missing' => \App\Domain\Documents\PrivacyForm::missing($patient), 'draft' => false],
+                    'consenso' => ['url' => route('patients.consent-form', $patient), 'missing' => \App\Domain\Documents\ConsentForm::missing($patient),
+                        'draft' => ! \App\Domain\Documents\ConsentForm::data($patient)['approved']],
+                ],
                 'prescriptions' => $patient->prescriptions()->orderByDesc('issued_at')->get()->map(fn ($p) => [
                     'id' => $p->public_id, 'code' => $p->snapshot_json['menu']['code'] ?? '', 'version' => $p->snapshot_json['version'] ?? null,
                     'issued_at' => $p->issued_at->toIso8601String(), 'starts_on' => $p->starts_on->toDateString(), 'planned_days' => $p->planned_days,

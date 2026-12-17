@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pro;
 
 use App\Domain\Audit\Audit;
+use App\Domain\Documents\ConsentForm;
 use App\Domain\Documents\PrivacyForm;
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
@@ -23,6 +24,18 @@ class ConsentFormController extends Controller
 
         return Pdf::loadView('print.privacy', $data)->setPaper('a4')
             ->download(PrivacyForm::filename($patient))
+            ->withHeaders(['Cache-Control' => 'no-store, private']);
+    }
+
+    /** Consenso informato alla consulenza nutrizionale: bozza finché la professionista non approva il testo. */
+    public function consent(Patient $patient)
+    {
+        Gate::authorize('manage-patient', $patient);
+        $data = ConsentForm::data($patient);
+        Audit::log('document.exported', $patient, ['kind' => 'consenso', 'version' => $data['version']?->version, 'approved' => $data['approved']]);
+
+        return Pdf::loadView('print.consenso', $data)->setPaper('a4')
+            ->download(ConsentForm::filename($patient))
             ->withHeaders(['Cache-Control' => 'no-store, private']);
     }
 }
