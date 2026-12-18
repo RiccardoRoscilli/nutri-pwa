@@ -37,7 +37,7 @@ class DailyAllowanceTest extends TestCase
 
     private function menu(): MenuVersion
     {
-        $menu = Menu::create(['code' => 'Q-M1', 'name' => 'Q', 'kind' => 'module', 'is_initial' => true]);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'Q-M1', 'name' => 'Q', 'kind' => 'module', 'is_initial' => true]);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
         $this->actingAs($this->pro)->put("/menu-versions/{$v->id}", [
             'days' => 1,
@@ -69,7 +69,7 @@ class DailyAllowanceTest extends TestCase
 
     public function test_editor_requires_meals_and_matching_portions(): void
     {
-        $menu = Menu::create(['code' => 'Q-M2', 'name' => 'Q', 'kind' => 'module']);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'Q-M2', 'name' => 'Q', 'kind' => 'module']);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
         $this->actingAs($this->pro)->put("/menu-versions/{$v->id}", ['days' => 1, 'items' => [], 'allowances' => [
             ['food' => 'Olio', 'quantity' => '10', 'unit' => 'g', 'portions' => '3', 'meal_keys' => []],

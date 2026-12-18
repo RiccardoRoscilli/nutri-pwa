@@ -35,10 +35,10 @@ class FoodCatalogTest extends TestCase
 
     public function test_merge_moves_menu_references_and_drops_redundant_alternatives(): void
     {
-        $good = Food::create(['name' => 'Pesce']);
-        $dup = Food::create(['name' => 'pesce ']);
-        $chicken = Food::create(['name' => 'Pollo']);
-        $menu = Menu::create(['code' => 'F-1', 'name' => 'F', 'kind' => 'module']);
+        $good = Food::create(['owner_id' => $this->pro->id, 'name' => 'Pesce']);
+        $dup = Food::create(['owner_id' => $this->pro->id, 'name' => 'pesce ']);
+        $chicken = Food::create(['owner_id' => $this->pro->id, 'name' => 'Pollo']);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'F-1', 'name' => 'F', 'kind' => 'module']);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
         $a = $v->items()->create(['day' => 1, 'meal_key' => 'cena', 'food_id' => $dup->id, 'quantity' => 150, 'unit' => 'g', 'quantity_mode' => 'fixed']);
         $a->alternatives()->create(['position' => 0, 'food_id' => $chicken->id, 'quantity' => 150, 'unit' => 'g']);
@@ -55,9 +55,9 @@ class FoodCatalogTest extends TestCase
 
     public function test_delete_only_unused_foods(): void
     {
-        $used = Food::create(['name' => 'Pasta']);
-        $unused = Food::create(['name' => 'Farro']);
-        $menu = Menu::create(['code' => 'F-2', 'name' => 'F', 'kind' => 'module']);
+        $used = Food::create(['owner_id' => $this->pro->id, 'name' => 'Pasta']);
+        $unused = Food::create(['owner_id' => $this->pro->id, 'name' => 'Farro']);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'F-2', 'name' => 'F', 'kind' => 'module']);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
         $v->items()->create(['day' => 1, 'meal_key' => 'pranzo', 'food_id' => $used->id, 'quantity' => 70, 'unit' => 'g', 'quantity_mode' => 'fixed']);
 

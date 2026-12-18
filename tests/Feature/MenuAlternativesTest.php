@@ -34,7 +34,7 @@ class MenuAlternativesTest extends TestCase
     /** Bozza salvata dall'editor: cena con Pesce 150 g, alternative Pollo 150 g e Legumi a quantità libera. */
     private function draftWithAlternatives(): MenuVersion
     {
-        $menu = Menu::create(['code' => 'A-M1', 'name' => 'Alt', 'kind' => 'module', 'is_initial' => true]);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'A-M1', 'name' => 'Alt', 'kind' => 'module', 'is_initial' => true]);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
         $this->actingAs($this->pro)->put("/menu-versions/{$v->id}", [
             'days' => 1,
@@ -87,7 +87,7 @@ class MenuAlternativesTest extends TestCase
 
     public function test_editor_rejects_duplicate_alternative_and_missing_quantity(): void
     {
-        $menu = Menu::create(['code' => 'A-M2', 'name' => 'Alt', 'kind' => 'module']);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'A-M2', 'name' => 'Alt', 'kind' => 'module']);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
         $item = ['day' => 1, 'meal_key' => 'cena', 'food' => 'Pesce', 'quantity' => '150', 'unit' => 'g', 'mode' => 'fixed'];
 

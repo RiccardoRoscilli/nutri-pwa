@@ -93,6 +93,13 @@
    studio, il PDF riporta «Bozza da validare» e la scheda Documenti lo segnala. Intestazione con professionista,
    iscrizione all'Albo (nuovo campo dello studio) e indirizzo. **Va fatto validare** (professionista ed eventuale
    consulente legale) prima dell'uso.
+24. **Più nutrizionisti, ciascuno con il proprio catalogo**: menu e alimenti hanno un proprietario (`owner_id`);
+   ogni professionista vede, modifica, pubblica e consegna solo i propri, e sigle e nomi degli alimenti sono unici
+   per professionista (due nutrizionisti possono avere entrambi «M1» o «Pesce»). I pazienti erano già separati.
+   Restano in comune solo l'elenco degli esami di laboratorio e i modelli dei documenti (informativa, consenso).
+   I dati esistenti sono passati al primo professionista. Non c'è registrazione libera: i nuovi professionisti si
+   creano dal server con `php artisan professionista:crea email --nome="Dott.ssa …"` (password digitata, min. 12
+   caratteri) e partono con catalogo vuoto.
 
 ## Fuori dall'MVP (da fare prima del go-live)
 

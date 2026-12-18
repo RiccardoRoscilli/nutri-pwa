@@ -23,7 +23,7 @@ class FoodController extends Controller
     {
         Gate::authorize('manage-menus');
         $q = trim((string) $request->query('q'));
-        $foods = Food::query()
+        $foods = Food::where('owner_id', $request->user()->id)
             ->when($q !== '', fn ($w) => $w->where('name', 'like', "%$q%"))
             ->orderBy('name')->get();
 
@@ -55,7 +55,7 @@ class FoodController extends Controller
     {
         Gate::authorize('manage-menus');
         $data = $this->validated($request);
-        $food = Food::create($data);
+        $food = Food::create($data + ['owner_id' => $request->user()->id]);
         Audit::log('food.created', $food);
 
         return back()->with('success', "Alimento «{$food->name}» aggiunto.");
@@ -63,7 +63,7 @@ class FoodController extends Controller
 
     public function update(Request $request, Food $food)
     {
-        Gate::authorize('manage-menus');
+        Gate::authorize('manage-food', $food);
         $data = $this->validated($request, $food);
         $old = $food->only(['name', 'default_unit']);
         $food->update($data);
@@ -75,9 +75,9 @@ class FoodController extends Controller
     /** Unisce un doppione nell'alimento scelto: i menu che lo usano passano al nome corretto. */
     public function merge(Request $request, Food $food)
     {
-        Gate::authorize('manage-menus');
-        $data = $request->validate(['into_id' => 'required|integer|exists:foods,id']);
-        $into = Food::findOrFail($data['into_id']);
+        Gate::authorize('manage-food', $food);
+        $data = $request->validate(['into_id' => 'required|integer']);
+        $into = Food::where('owner_id', $food->owner_id)->findOrFail($data['into_id']);
         if ($into->is($food)) {
             throw ValidationException::withMessages(['into_id' => 'Scegliere un alimento diverso.']);
         }
@@ -105,7 +105,7 @@ class FoodController extends Controller
 
     public function destroy(Food $food)
     {
-        Gate::authorize('manage-menus');
+        Gate::authorize('manage-food', $food);
         $used = MenuItem::where('food_id', $food->id)->exists() || MenuItemAlternative::where('food_id', $food->id)->exists();
         if ($used) {
             throw ValidationException::withMessages(['food' => "«{$food->name}» è usato in un menu: unirlo a un altro alimento invece di eliminarlo."]);
@@ -123,7 +123,8 @@ class FoodController extends Controller
             'default_unit' => 'required|string|max:20',
         ]);
         $data['name'] = trim(preg_replace('/\s+/', ' ', $data['name']));
-        $clash = Food::whereRaw('lower(name) = ?', [mb_strtolower($data['name'])])
+        $clash = Food::where('owner_id', $food?->owner_id ?? $request->user()->id)
+            ->whereRaw('lower(name) = ?', [mb_strtolower($data['name'])])
             ->when($food, fn ($q) => $q->whereKeyNot($food->id))->first();
         if ($clash) {
             throw ValidationException::withMessages(['name' => "Esiste già «{$clash->name}»: per i doppioni usa «Unisci»."]);

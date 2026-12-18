@@ -158,7 +158,9 @@ class PatientController extends Controller
     public function newVisit(Patient $patient, PatientTimeline $timeline)
     {
         Gate::authorize('manage-patient', $patient);
-        $versions = MenuVersion::with('menu')->where('status', 'published')->get()
+        $uid = request()->user()->id;
+        $versions = MenuVersion::with('menu')->where('status', 'published')
+            ->whereHas('menu', fn ($m) => $m->where('owner_id', $uid))->get()
             ->sortBy(fn ($v) => [! $v->menu->is_initial, $v->menu->code])->values();
 
         return Inertia::render('Pro/Visits/Create', [
@@ -179,7 +181,7 @@ class PatientController extends Controller
                     'portions' => $q->portions !== null ? (string) $q->portions : null, 'portion_label' => $q->portion_label, 'meal_keys' => $q->meal_keys,
                 ]),
             ]),
-            'foods' => Food::orderBy('name')->pluck('name'),
+            'foods' => Food::where('owner_id', $uid)->orderBy('name')->pluck('name'),
             'idempotencyKey' => (string) Str::uuid(),
         ]);
     }

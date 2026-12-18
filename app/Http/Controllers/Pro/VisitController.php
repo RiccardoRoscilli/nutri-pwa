@@ -33,7 +33,8 @@ class VisitController extends Controller
             'next' => 'nullable|array',
             'next.kind' => 'required_with:next|in:module,off_program,subsequent',
             'next.module_number' => 'nullable|integer|between:1,6',
-            'next.menu_version_id' => ['nullable', 'integer', Rule::exists('menu_versions', 'id')->where('status', 'published')],
+            'next.menu_version_id' => ['nullable', 'integer', Rule::exists('menu_versions', 'id')->where('status', 'published')
+                ->whereIn('menu_id', \App\Models\Menu::where('owner_id', $request->user()->id)->select('id'))],
             'next.planned_days' => 'nullable|integer|between:1,31',
             'next.starts_on' => 'nullable|date|after_or_equal:visited_at',
             'next.instructions' => 'nullable|string|max:5000',
