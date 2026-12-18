@@ -258,7 +258,7 @@ const confirm = (msg: string) => window.confirm(msg);
                     <li v-for="p in props.documents.prescriptions" :key="p.id" class="flex flex-wrap items-center gap-2">
                         <span class="font-mono font-semibold">{{ p.code }} v{{ p.version }}</span>
                         <span class="muted">dal {{ fmtDate(p.starts_on) }} · {{ p.planned_days }} giorni</span>
-                        <a :href="`/prescrizioni/${p.id}/stampa`" target="_blank" rel="noopener" class="underline">Stampa / PDF</a>
+                        <a :href="`/prescrizioni/${p.id}/stampa`" class="underline">Scarica PDF</a>
                     </li>
                     <li v-if="!props.documents.prescriptions.length" class="muted">Nessun menu consegnato.</li>
                 </ul>

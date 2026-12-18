@@ -21,7 +21,7 @@ const pct = (r: { pct: number | null; num: number; den: number }) => (r.pct === 
             <span v-if="p.menu_code" class="font-mono font-semibold">{{ p.menu_code }} v{{ p.menu_version }}</span>
             <span class="text-slate-700">{{ fmtDate(p.starts_on) }} → {{ p.ends_on ? fmtDate(p.ends_on) : 'in corso' }}</span>
             <span v-if="p.delta" class="font-semibold">Risultato: {{ fmtDelta(p.delta.delta_kg) }} ({{ fmtNum(p.delta.delta_pct, 2) }}%)</span>
-            <a v-if="p.prescription_id" :href="`/prescrizioni/${p.prescription_id}/stampa`" target="_blank" rel="noopener" class="underline">Stampa menu</a>
+            <a v-if="p.prescription_id" :href="`/prescrizioni/${p.prescription_id}/stampa`" class="underline">Scarica menu (PDF)</a>
         </div>
         <ul v-if="p.events.length" class="mt-2 space-y-1">
             <li v-for="e in p.events" :key="e.id">• <strong>{{ EVENT_LABELS[e.kind] }}</strong> {{ fmtDate(e.starts_on) }}<span v-if="e.ends_on"> → {{ fmtDate(e.ends_on) }}</span><span v-if="e.note"> — {{ e.note }}</span></li>

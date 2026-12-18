@@ -170,6 +170,9 @@ class ClinicalFlowTest extends TestCase
             $this->actingAs($this->pro)->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         }
         $p = Prescription::sole();
-        $this->actingAs($this->pro)->get("/prescrizioni/{$p->public_id}/stampa")->assertOk()->assertSee('T-M1');
+        $res = $this->actingAs($this->pro)->get("/prescrizioni/{$p->public_id}/stampa")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+        $this->assertStringContainsString('attachment; filename="Menu T-M1', $res->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('T-M1', view('print.prescription', \App\Http\Controllers\Pro\PrescriptionController::data($p))->render());
     }
 }

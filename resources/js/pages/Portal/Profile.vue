@@ -85,7 +85,7 @@ const confirm = (msg: string) => window.confirm(msg);
 
         <section class="card">
             <h2 class="mb-2 font-semibold">Menu consegnati</h2>
-            <ul><li v-for="p in props.prescriptions" :key="p.id"><a :href="`/prescrizioni/${p.id}/stampa`" target="_blank" rel="noopener" class="underline">{{ p.code }}</a> · dal {{ fmtDate(p.starts_on) }} ({{ p.planned_days }} giorni)</li></ul>
+            <ul><li v-for="p in props.prescriptions" :key="p.id"><a :href="`/prescrizioni/${p.id}/stampa`" class="underline">{{ p.code }}</a> · dal {{ fmtDate(p.starts_on) }} ({{ p.planned_days }} giorni)</li></ul>
         </section>
 
         <button class="btn-secondary w-full" @click="router.post('/logout')">Esci</button>

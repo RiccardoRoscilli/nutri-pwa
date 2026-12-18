@@ -110,11 +110,12 @@ class DailyAllowanceTest extends TestCase
     {
         $this->issue($this->menu());
         $p = PrescribedMeal::first()->prescription;
-        $this->actingAs($this->pro)->get("/prescrizioni/{$p->public_id}/stampa")->assertOk()
-            ->assertSee('Da distribuire nella giornata')
-            ->assertSee('3 cucchiaini')
-            ->assertSee('data:image/svg+xml;base64,', false)
-            ->assertSee("Inquadra per installare l'app", false);
+        $this->actingAs($this->pro)->get("/prescrizioni/{$p->public_id}/stampa")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $html = view('print.prescription', \App\Http\Controllers\Pro\PrescriptionController::data($p))->render();
+        $this->assertStringContainsString('Da distribuire nella giornata', $html);
+        $this->assertStringContainsString('3 cucchiaini', $html);
+        $this->assertStringContainsString('data:image/png;base64,', $html);
+        $this->assertStringContainsString("Inquadra per installare l'app", $html);
         auth()->logout();
         $this->get('/installa')->assertOk()->assertSee('Aggiungi alla schermata Home');
     }
