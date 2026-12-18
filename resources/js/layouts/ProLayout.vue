@@ -23,7 +23,7 @@ const logout = () => router.post('/logout');
     <div class="min-h-dvh md:flex">
         <aside class="hidden w-60 shrink-0 border-r border-slate-200 bg-white md:block">
             <div class="sticky top-0 flex h-dvh flex-col p-4">
-                <div class="mb-6 text-xl font-bold text-brand-700">Nutri</div>
+                <div class="mb-6 leading-tight"><div class="text-lg font-bold text-brand-700">Dott.ssa Patrizia Roscilli</div><div class="text-sm text-slate-500">Biologa Nutrizionista</div></div>
                 <nav aria-label="Navigazione principale" class="flex-1 space-y-1">
                     <Link v-for="n in nav" :key="n.href" :href="n.href"
                         :class="['flex min-h-11 items-center gap-3 rounded-lg px-3', active(n.href) ? 'bg-brand-50 font-semibold text-brand-800' : 'text-slate-700 hover:bg-slate-100']"

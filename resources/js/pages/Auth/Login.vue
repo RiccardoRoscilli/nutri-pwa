@@ -11,7 +11,10 @@ const submit = () => form.post('/login', { onFinish: () => form.reset('password'
 <template>
     <Head title="Accedi" />
     <main id="main" class="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-4">
-        <h1 class="text-center text-3xl font-bold text-brand-700">Nutri</h1>
+        <div class="text-center">
+            <h1 class="text-2xl font-bold text-brand-700">Dott.ssa Patrizia Roscilli</h1>
+            <p class="text-slate-500">Biologa Nutrizionista</p>
+        </div>
         <StatusBanners />
         <form class="card space-y-4" @submit.prevent="submit" novalidate>
             <Field id="email" label="Email" :error="form.errors.email" v-slot="{ describedby, invalid }">
