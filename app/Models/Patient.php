@@ -16,6 +16,7 @@ class Patient extends Model
     {
         return [
             'birth_date' => 'date',
+            'guardians' => 'array',
         ];
     }
 

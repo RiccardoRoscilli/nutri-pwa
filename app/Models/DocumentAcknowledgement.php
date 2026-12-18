@@ -18,4 +18,5 @@ class DocumentAcknowledgement extends Model
     }
 
     public function documentVersion() { return $this->belongsTo(DocumentVersion::class); }
+    public function attachment() { return $this->belongsTo(Attachment::class); }
 }

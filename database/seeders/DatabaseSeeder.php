@@ -49,6 +49,7 @@ class DatabaseSeeder extends Seeder
 
         DocumentVersion::create(['kind' => 'vademecum', 'version' => '1.0', 'title' => 'Vademecum (segnaposto, testo da acquisire)', 'published_at' => now()]);
         DocumentVersion::create(['kind' => 'privacy', 'version' => '1.0', 'title' => 'Informativa privacy (segnaposto)', 'published_at' => now()]);
+        DocumentVersion::firstOrCreate(['kind' => 'consenso', 'version' => '1.0'], ['title' => 'Consenso informato alla consulenza nutrizionale', 'published_at' => now()]);
 
         // --- Menu di ESEMPIO (struttura tecnica, contenuti fittizi) ---
         $example = [
@@ -87,13 +88,13 @@ class DatabaseSeeder extends Seeder
 
     private function menu(User $pro, string $code, string $name, string $kind, bool $initial, array $meals): MenuVersion
     {
-        $menu = Menu::create(['code' => $code, 'name' => $name, 'kind' => $kind, 'is_initial' => $initial, 'description' => 'Menu di esempio con contenuti fittizi.']);
+        $menu = Menu::create(['owner_id' => $pro->id, 'code' => $code, 'name' => $name, 'kind' => $kind, 'is_initial' => $initial, 'description' => 'Menu di esempio con contenuti fittizi.']);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 7, 'author_id' => $pro->id]);
         for ($day = 1; $day <= 7; $day++) {
             $pos = 0;
             foreach ($meals as $key => $items) {
                 foreach ($items as $it) {
-                    $food = Food::firstOrCreate(['name' => $it[0]], ['default_unit' => $it[2] ?? 'g']);
+                    $food = Food::firstOrCreate(['owner_id' => $pro->id, 'name' => $it[0]], ['default_unit' => $it[2] ?? 'g']);
                     $v->items()->create(['day' => $day, 'meal_key' => $key, 'position' => $pos++, 'food_id' => $food->id,
                         'quantity' => $it[1], 'unit' => $it[2], 'quantity_mode' => $it[3] ?? 'fixed', 'note' => $it[4] ?? null]);
                 }

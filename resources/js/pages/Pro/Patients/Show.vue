@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { router, useForm, usePage } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import ProLayout from '@/layouts/ProLayout.vue';
 import PatientForm from '@/components/PatientForm.vue';
 import PeriodCard from '@/components/PeriodCard.vue';
@@ -8,7 +8,7 @@ import WeightChart from '@/components/WeightChart.vue';
 import { fmtDate, fmtDelta, fmtNum, EVENT_LABELS } from '@/lib/format';
 import { online } from '@/lib/online';
 
-const props = defineProps<{ tab: string; patient: any; therapies: any[]; timeline: any; labReports: any[]; labTests: any[]; documents: any; portal: any }>();
+const props = defineProps<{ tab: string; patient: any; therapies: any[]; timeline: any; labReports: any[]; labTests: any[]; labImport: boolean; documents: any; portal: any }>();
 const page = usePage<any>();
 const tabs = [
     { key: 'controlli', label: 'Controlli' }, { key: 'profilo', label: 'Profilo' }, { key: 'esami', label: 'Esami' },
@@ -35,6 +35,49 @@ const lab = useForm({ collected_on: '', laboratory: '', notes: '', results: [] a
 const resetLab = () => { lab.results = props.labTests.map((t) => ({ lab_test_id: t.id, value: '', unit: t.default_unit ?? '', reference_range: '' })); };
 resetLab();
 const testById = (id: number) => props.labTests.find((t) => t.id === id);
+
+// Lettura automatica del referto: riempie il modulo, non salva. La professionista controlla e salva.
+const reading = ref(false);
+const readError = ref('');
+const readInfo = ref<{ filled: number; unmatched: any[]; file: string } | null>(null);
+const readMarks = ref<Record<number, { source: string; unitDiffers: boolean }>>({});
+const labOpen = ref(false);
+const readReport = async (ev: Event) => {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    reading.value = true; readError.value = ''; readInfo.value = null;
+    const body = new FormData();
+    body.append('file', file);
+    try {
+        const res = await fetch(`/patients/${props.patient.id}/lab-reports/read`, {
+            method: 'POST', body,
+            headers: { 'X-XSRF-TOKEN': decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? ''), Accept: 'application/json' },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            readError.value = data.message ?? 'Non sono riuscito a leggere il referto.';
+            return;
+        }
+        resetLab();
+        readMarks.value = {};
+        if (data.collected_on) lab.collected_on = data.collected_on;
+        if (data.laboratory) lab.laboratory = data.laboratory;
+        for (const r of data.results) {
+            const row = lab.results.find((x: any) => x.lab_test_id === r.lab_test_id);
+            if (!row) continue;
+            row.value = r.value; row.unit = r.unit ?? row.unit; row.reference_range = r.reference_range ?? '';
+            readMarks.value[r.lab_test_id] = { source: r.source_name, unitDiffers: r.unit_differs };
+        }
+        readInfo.value = { filled: data.results.length, unmatched: data.unmatched, file: file.name };
+    } catch {
+        readError.value = 'Connessione assente o servizio non raggiungibile.';
+    } finally {
+        reading.value = false;
+        input.value = '';
+    }
+};
+const clearRead = () => { readMarks.value = {}; readInfo.value = null; };
 const compareCodes = computed(() => {
     const codes = new Set<string>();
     props.labReports.forEach((r) => r.results.forEach((x: any) => codes.add(x.test_code)));
@@ -43,7 +86,25 @@ const compareCodes = computed(() => {
 const cell = (r: any, code: string) => r.results.find((x: any) => x.test_code === code);
 
 // Documenti
-const ack = useForm({ document_version_id: props.documents.versions[0]?.id ?? '', explained_at: new Date().toISOString().slice(0, 10), mode: 'consegna_spiegazione' });
+const ack = useForm({ document_version_id: props.documents.versions[0]?.id ?? '', explained_at: new Date().toISOString().slice(0, 10), mode: 'consegna_spiegazione', file: null as File | null });
+const ackFile = ref<HTMLInputElement | null>(null);
+const formsMissing = computed(() => [...new Set([...props.documents.forms.privacy.missing, ...props.documents.forms.consenso.missing])]);
+const missingConsents = computed(() => props.documents.consents.filter((c: any) => !c.signed_on));
+// Informativa e consenso si registrano di norma come firma: la modalità si imposta da sola, resta modificabile.
+const pickDocument = () => {
+    const kind = props.documents.versions.find((d: any) => d.id === ack.document_version_id)?.kind;
+    ack.mode = kind === 'privacy' || kind === 'consenso' ? 'firma' : 'consegna_spiegazione';
+};
+const signForm = (kind: string) => {
+    const v = props.documents.versions.find((d: any) => d.kind === kind);
+    if (v) { ack.document_version_id = v.id; ack.mode = 'firma'; }
+    document.getElementById('ack-doc')?.focus();
+};
+const submitAck = () => ack.post(`/patients/${props.patient.id}/acknowledgements`, {
+    preserveScroll: true, forceFormData: true,
+    onSuccess: () => { ack.file = null; if (ackFile.value) ackFile.value.value = ''; },
+});
+const MODE_LABELS: Record<string, string> = { consegna_spiegazione: 'consegna e spiegazione', consegna: 'solo consegna', firma: 'firmato' };
 
 // Portale
 const goals = useForm({ hydration_target: props.portal.hydration_target ?? '', weigh_days: [...props.portal.weigh_days] as number[], effective_from: new Date().toISOString().slice(0, 10) });
@@ -60,6 +121,9 @@ const confirm = (msg: string) => window.confirm(msg);
             <div><span class="muted">Ultimo controllo</span><div class="font-semibold">{{ last ? fmtDate(last.visited_at) : '—' }}</div></div>
             <div><span class="muted">Variazione complessiva</span><div class="font-semibold">{{ props.timeline.overall ? `${fmtDelta(props.timeline.overall.delta_kg)} (${fmtNum(props.timeline.overall.delta_pct, 2)}%)` : '—' }}</div></div>
             <div><span class="muted">Periodo in corso</span><div class="font-semibold">{{ props.timeline.current_period?.menu_code ?? (props.timeline.current_period ? 'Fuori programma' : 'Nessuno') }}</div></div>
+            <button v-if="missingConsents.length" type="button" class="basis-full rounded-lg bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 ring-1 ring-amber-300" @click="select('documenti')">
+                Manca la firma: {{ missingConsents.map((c: any) => c.label.toLowerCase()).join(' e ') }} →
+            </button>
         </section>
 
         <div v-if="result && result.visit_id" class="card border-brand-600" role="status">
@@ -142,18 +206,41 @@ const confirm = (msg: string) => window.confirm(msg);
                     </tbody>
                 </table>
             </div>
-            <details class="card">
+            <details class="card" :open="labOpen" @toggle="labOpen = ($event.target as HTMLDetailsElement).open">
                 <summary class="min-h-11 cursor-pointer font-semibold">+ Nuovo referto</summary>
-                <form class="mt-3 space-y-3" @submit.prevent="lab.transform((d) => ({ ...d, results: d.results.filter((r: any) => r.value !== '') })).post(`/patients/${props.patient.id}/lab-reports`, { preserveScroll: true, onSuccess: () => { lab.reset(); resetLab(); } })">
+                <div v-if="props.labImport" class="mt-3 rounded-lg border border-dashed border-slate-300 p-3">
+                    <label for="lab-file" class="label">Leggi i valori dal referto (PDF o foto)</label>
+                    <input id="lab-file" type="file" accept="application/pdf,image/*" class="block w-full text-sm" :disabled="reading || !online" @change="readReport" />
+                    <p v-if="reading" class="muted mt-2" role="status">Lettura del referto in corso, può richiedere fino a un minuto…</p>
+                    <p v-if="readError" class="error mt-2" role="alert">{{ readError }}</p>
+                    <div v-if="readInfo" class="mt-2 space-y-1 text-sm" role="status">
+                        <p><strong>{{ readInfo.filled }}</strong> valori letti da «{{ readInfo.file }}». Controllali uno per uno prima di salvare: quelli letti sono evidenziati.</p>
+                        <p v-if="Object.values(readMarks).some((m) => m.unitDiffers)" class="text-amber-800">In ambra: unità diversa da quella abituale. Il valore non è stato convertito.</p>
+                        <div v-if="readInfo.unmatched.length">
+                            <p class="font-medium">Nel referto ma non nel tuo elenco esami (non verranno salvati):</p>
+                            <ul class="muted list-inside list-disc">
+                                <li v-for="(u, k) in readInfo.unmatched" :key="k">{{ u.name }}: {{ u.value }} {{ u.unit ?? '' }}</li>
+                            </ul>
+                        </div>
+                        <button type="button" class="text-sm underline" @click="resetLab(); clearRead(); lab.collected_on = ''; lab.laboratory = ''">Svuota il modulo</button>
+                    </div>
+                    <p class="muted mt-2 text-xs">Il file viene inviato a Google Gemini per la lettura e non viene conservato nell'app.</p>
+                </div>
+                <form class="mt-3 space-y-3" @submit.prevent="lab.transform((d) => ({ ...d, results: d.results.filter((r: any) => r.value !== '') })).post(`/patients/${props.patient.id}/lab-reports`, { preserveScroll: true, onSuccess: () => { lab.reset(); resetLab(); clearRead(); } })">
                     <div class="grid gap-2 sm:grid-cols-3">
                         <div><label class="label" for="lab-date">Data prelievo</label><input id="lab-date" v-model="lab.collected_on" type="date" class="input" /></div>
                         <div><label class="label" for="lab-name">Laboratorio</label><input id="lab-name" v-model="lab.laboratory" class="input" /></div>
                     </div>
                     <p class="muted">Lascia vuoti gli esami non eseguiti: non verranno salvati come zero. Le unità sono modificabili.</p>
                     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        <div v-for="(r, i) in lab.results" :key="r.lab_test_id" class="flex items-end gap-2">
-                            <div class="flex-1"><label class="label" :for="`v-${i}`">{{ testById(r.lab_test_id)?.name }}</label><input :id="`v-${i}`" v-model="r.value" inputmode="decimal" class="input" /></div>
-                            <div class="w-28"><label class="label" :for="`u-${i}`">Unità</label><input :id="`u-${i}`" v-model="r.unit" class="input" /></div>
+                        <div v-for="(r, i) in lab.results" :key="r.lab_test_id" :class="['rounded-lg', readMarks[r.lab_test_id] ? (readMarks[r.lab_test_id].unitDiffers ? 'bg-amber-50 p-2 ring-1 ring-amber-300' : 'bg-emerald-50 p-2 ring-1 ring-emerald-200') : '']">
+                            <div class="flex items-end gap-2">
+                                <div class="flex-1"><label class="label" :for="`v-${i}`">{{ testById(r.lab_test_id)?.name }}</label><input :id="`v-${i}`" v-model="r.value" inputmode="decimal" class="input" /></div>
+                                <div class="w-28"><label class="label" :for="`u-${i}`">Unità</label><input :id="`u-${i}`" v-model="r.unit" class="input" /></div>
+                            </div>
+                            <p v-if="readMarks[r.lab_test_id]" class="muted mt-1 text-xs">
+                                Letto come «{{ readMarks[r.lab_test_id].source }}»<template v-if="r.reference_range"> · rif. {{ r.reference_range }}</template><template v-if="readMarks[r.lab_test_id].unitDiffers"> · unità abituale {{ testById(r.lab_test_id)?.default_unit }}</template>
+                            </p>
                         </div>
                     </div>
                     <p v-for="(m, k) in lab.errors" :key="k" class="error">{{ m }}</p>
@@ -171,19 +258,58 @@ const confirm = (msg: string) => window.confirm(msg);
                     <li v-for="p in props.documents.prescriptions" :key="p.id" class="flex flex-wrap items-center gap-2">
                         <span class="font-mono font-semibold">{{ p.code }} v{{ p.version }}</span>
                         <span class="muted">dal {{ fmtDate(p.starts_on) }} · {{ p.planned_days }} giorni</span>
-                        <a :href="`/prescrizioni/${p.id}/stampa`" target="_blank" rel="noopener" class="underline">Stampa / PDF</a>
+                        <a :href="`/prescrizioni/${p.id}/stampa`" class="underline">Scarica PDF</a>
                     </li>
                     <li v-if="!props.documents.prescriptions.length" class="muted">Nessun menu consegnato.</li>
                 </ul>
             </div>
+            <div class="card space-y-2">
+                <h2 class="font-semibold">Privacy e consenso informato</h2>
+                <ul class="space-y-2">
+                    <li v-for="c in props.documents.consents" :key="c.kind" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span :class="['inline-flex h-6 w-6 items-center justify-center rounded-full text-sm', c.signed_on ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']" aria-hidden="true">{{ c.signed_on ? '✓' : '!' }}</span>
+                        <span class="font-medium">{{ c.label }}</span>
+                        <a v-if="props.documents.forms[c.kind]" :href="props.documents.forms[c.kind].url" class="text-sm underline">Scarica PDF da firmare<template v-if="props.documents.forms[c.kind].draft"> (bozza)</template></a>
+                        <template v-if="c.signed_on">
+                            <span class="muted">firmato il {{ fmtDate(c.signed_on) }}</span>
+                            <a v-if="c.url" :href="c.url" target="_blank" rel="noopener" class="underline">Vedi copia firmata</a>
+                            <span v-else class="text-sm text-amber-800">copia firmata non caricata</span>
+                        </template>
+                        <template v-else>
+                            <span class="text-amber-800">manca la firma</span>
+                            <button type="button" class="text-sm underline" @click="signForm(c.kind)">Registra la firma</button>
+                        </template>
+                    </li>
+                </ul>
+                <p v-if="props.documents.forms.consenso.draft" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
+                    Il testo del consenso informato è una bozza da validare: il PDF lo riporta finché non lo approvi in
+                    <Link href="/studio" class="underline">Altro → Dati dello studio</Link>.
+                </p>
+                <div v-if="formsMissing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
+                    Nei PDF da firmare restano righe da compilare a mano perché mancano:
+                    <ul class="ml-5 list-disc"><li v-for="m in formsMissing" :key="m">{{ m }}</li></ul>
+                </div>
+            </div>
             <div class="card space-y-3">
                 <h2 class="font-semibold">Vademecum e informative</h2>
-                <ul><li v-for="a in props.documents.acknowledgements" :key="a.id">{{ a.title }} v{{ a.version }} — {{ fmtDate(a.explained_at) }} ({{ a.mode.replace('_', ' e ') }})</li>
-                    <li v-if="!props.documents.acknowledgements.length" class="muted">Nessuna consegna registrata.</li></ul>
-                <form class="grid gap-2 sm:grid-cols-4" @submit.prevent="ack.post(`/patients/${props.patient.id}/acknowledgements`, { preserveScroll: true })">
-                    <select v-model="ack.document_version_id" class="input sm:col-span-2" aria-label="Documento"><option v-for="d in props.documents.versions" :key="d.id" :value="d.id">{{ d.title }} v{{ d.version }}</option></select>
+                <ul class="space-y-1">
+                    <li v-for="a in props.documents.acknowledgements" :key="a.id">
+                        {{ a.title }} v{{ a.version }} — {{ fmtDate(a.explained_at) }} ({{ MODE_LABELS[a.mode] ?? a.mode }})
+                        <a v-if="a.attachment" :href="a.attachment.url" target="_blank" rel="noopener" class="ml-1 underline">{{ a.attachment.mime === 'application/pdf' ? 'PDF' : 'Foto' }}</a>
+                    </li>
+                    <li v-if="!props.documents.acknowledgements.length" class="muted">Nessuna consegna registrata.</li>
+                </ul>
+                <form class="grid gap-2 sm:grid-cols-4" @submit.prevent="submitAck">
+                    <select id="ack-doc" v-model="ack.document_version_id" class="input sm:col-span-2" aria-label="Documento" @change="pickDocument"><option v-for="d in props.documents.versions" :key="d.id" :value="d.id">{{ d.title }} v{{ d.version }}</option></select>
                     <input v-model="ack.explained_at" type="date" class="input" aria-label="Data" />
                     <select v-model="ack.mode" class="input" aria-label="Modalità"><option value="consegna_spiegazione">Consegna e spiegazione</option><option value="consegna">Solo consegna</option><option value="firma">Firma</option></select>
+                    <div class="sm:col-span-4">
+                        <label for="ack-file" class="label">Copia firmata (PDF o foto, facoltativa)</label>
+                        <input id="ack-file" ref="ackFile" type="file" accept="application/pdf,image/*" class="block w-full text-sm" @change="ack.file = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+                        <p class="muted mt-1 text-xs">Dal telefono puoi scegliere un PDF o scattare una foto del foglio firmato. Il file resta nell'archivio privato dell'app.</p>
+                    </div>
+                    <p v-if="ack.progress" class="muted sm:col-span-4">Caricamento {{ ack.progress.percentage }}%</p>
+                    <p v-for="(m, k) in ack.errors" :key="k" class="error sm:col-span-4">{{ m }}</p>
                     <button class="btn-secondary sm:col-span-4 sm:w-fit" :disabled="ack.processing || !online">Registra consegna</button>
                 </form>
             </div>

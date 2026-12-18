@@ -23,8 +23,14 @@ class DuplicateMenuVersion
                 'notes' => $source->notes,
                 'author_id' => $author->id,
             ]);
-            foreach ($source->items as $item) {
-                $copy->items()->create($item->only(['day', 'meal_key', 'position', 'food_id', 'quantity', 'unit', 'quantity_mode', 'note']));
+            foreach ($source->items()->with('alternatives')->get() as $item) {
+                $new = $copy->items()->create($item->only(['day', 'meal_key', 'position', 'food_id', 'quantity', 'unit', 'quantity_mode', 'note']));
+                foreach ($item->alternatives as $alt) {
+                    $new->alternatives()->create($alt->only(['position', 'food_id', 'quantity', 'unit', 'quantity_mode', 'note']));
+                }
+            }
+            foreach ($source->allowances as $q) {
+                $copy->allowances()->create($q->only(['position', 'food_id', 'quantity', 'unit', 'portions', 'portion_label', 'meal_keys', 'note']));
             }
             Audit::log('menu_version.duplicated', $copy, ['from' => $source->id]);
 

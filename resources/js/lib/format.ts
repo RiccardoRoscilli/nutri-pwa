@@ -57,6 +57,10 @@ export const EVENT_LABELS: Record<string, string> = {
 export const COMPARISON_LABELS: Record<string, string> = {
     pending: 'Da valutare', included: 'Incluso nel confronto', excluded: 'Escluso dal confronto',
 };
+export const MEAL_LABELS: Record<string, string> = {
+    colazione: 'Colazione', spuntino: 'Spuntino', pranzo: 'Pranzo', merenda: 'Merenda', cena: 'Cena',
+};
+
 export const MEAL_STATUS_LABELS: Record<string, string> = {
     pending: 'Da registrare', followed: 'Rispettato', modified: 'Modificato', skipped: 'Saltato',
 };
