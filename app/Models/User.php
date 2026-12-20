@@ -27,6 +27,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'mfa_secret' => 'encrypted',
             'mfa_enabled_at' => 'datetime',
+            'studio' => 'array',
         ];
     }
 

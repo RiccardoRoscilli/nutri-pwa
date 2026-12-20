@@ -36,7 +36,7 @@ const goTo = (e: Event) => {
         <template v-else>
             <p v-if="isFuture" class="muted">Anteprima: potrai registrare i pasti nel giorno stesso.</p>
             <MealCard v-for="m in props.meals" :key="m.id" :meal="m" :editable="!isFuture" @announce="(m: string) => (live = m)" />
-            <a v-if="props.prescriptionId" :href="`/prescrizioni/${props.prescriptionId}/stampa`" target="_blank" rel="noopener" class="btn-secondary w-full">Stampa / salva il menu in PDF</a>
+            <a v-if="props.prescriptionId" :href="`/prescrizioni/${props.prescriptionId}/stampa`" class="btn-secondary w-full">Scarica il menu in PDF</a>
         </template>
     </PortalLayout>
 </template>

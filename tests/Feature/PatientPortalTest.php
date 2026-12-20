@@ -33,10 +33,10 @@ class PatientPortalTest extends TestCase
         parent::setUp();
         $this->pro = User::factory()->create(['role' => 'professional']);
         $this->patient = Patient::create(['first_name' => 'Anna', 'last_name' => 'Prova', 'owner_id' => $this->pro->id]);
-        $menu = Menu::create(['code' => 'P-M1', 'name' => 'P', 'kind' => 'module', 'is_initial' => true]);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => 'P-M1', 'name' => 'P', 'kind' => 'module', 'is_initial' => true]);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 1, 'author_id' => $this->pro->id]);
-        $v->items()->create(['day' => 1, 'meal_key' => 'merenda', 'food_id' => Food::create(['name' => 'Yogurt'])->id, 'quantity' => 125, 'unit' => 'g', 'quantity_mode' => 'fixed']);
-        $v->items()->create(['day' => 1, 'meal_key' => 'pranzo', 'food_id' => Food::create(['name' => 'Pasta'])->id, 'quantity' => 70, 'unit' => 'g', 'quantity_mode' => 'fixed']);
+        $v->items()->create(['day' => 1, 'meal_key' => 'merenda', 'food_id' => Food::create(['owner_id' => $this->pro->id, 'name' => 'Yogurt'])->id, 'quantity' => 125, 'unit' => 'g', 'quantity_mode' => 'fixed']);
+        $v->items()->create(['day' => 1, 'meal_key' => 'pranzo', 'food_id' => Food::create(['owner_id' => $this->pro->id, 'name' => 'Pasta'])->id, 'quantity' => 70, 'unit' => 'g', 'quantity_mode' => 'fixed']);
         (new PublishMenuVersion)($v->fresh());
         $this->actingAs($this->pro)->post("/patients/{$this->patient->public_id}/visits", [
             'visited_at' => now('Europe/Rome')->toDateString(), 'weight_kg' => '70', 'idempotency_key' => 'k1',

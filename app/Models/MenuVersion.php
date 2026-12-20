@@ -23,4 +23,5 @@ class MenuVersion extends Model
 
     public function menu() { return $this->belongsTo(Menu::class); }
     public function items() { return $this->hasMany(MenuItem::class)->orderBy('day')->orderBy('position'); }
+    public function allowances() { return $this->hasMany(MenuDailyAllowance::class)->orderBy('position'); }
 }

@@ -109,6 +109,7 @@ class RegisterVisit
                         (int) ($next['planned_days'] ?? 7),
                         $next['overrides'] ?? [],
                         $next['instructions'] ?? null,
+                        $next['allowances'] ?? [],
                     );
                 } elseif (($next['kind'] ?? null) !== 'off_program') {
                     throw ValidationException::withMessages(['next.menu_version_id' => 'Selezionare il menu da consegnare oppure un periodo fuori programma.']);

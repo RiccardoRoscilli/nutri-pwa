@@ -40,9 +40,9 @@ class ClinicalFlowTest extends TestCase
 
     private function menu(string $code, bool $initial): MenuVersion
     {
-        $menu = Menu::create(['code' => $code, 'name' => $code, 'kind' => 'module', 'is_initial' => $initial]);
+        $menu = Menu::create(['owner_id' => $this->pro->id, 'code' => $code, 'name' => $code, 'kind' => 'module', 'is_initial' => $initial]);
         $v = MenuVersion::create(['menu_id' => $menu->id, 'version' => 1, 'days' => 2, 'author_id' => $this->pro->id]);
-        $food = Food::firstOrCreate(['name' => 'Yogurt']);
+        $food = Food::firstOrCreate(['owner_id' => $this->pro->id, 'name' => 'Yogurt']);
         foreach ([1, 2] as $day) {
             $v->items()->create(['day' => $day, 'meal_key' => 'merenda', 'food_id' => $food->id, 'quantity' => 125, 'unit' => 'g', 'quantity_mode' => 'fixed']);
             $v->items()->create(['day' => $day, 'meal_key' => 'pranzo', 'food_id' => $food->id, 'quantity' => 100, 'unit' => 'g', 'quantity_mode' => 'fixed']);
@@ -170,6 +170,9 @@ class ClinicalFlowTest extends TestCase
             $this->actingAs($this->pro)->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         }
         $p = Prescription::sole();
-        $this->actingAs($this->pro)->get("/prescrizioni/{$p->public_id}/stampa")->assertOk()->assertSee('T-M1');
+        $res = $this->actingAs($this->pro)->get("/prescrizioni/{$p->public_id}/stampa")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+        $this->assertStringContainsString('attachment; filename="Menu T-M1', $res->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('T-M1', view('print.prescription', \App\Http\Controllers\Pro\PrescriptionController::data($p))->render());
     }
 }

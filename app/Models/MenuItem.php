@@ -18,4 +18,5 @@ class MenuItem extends Model
     }
 
     public function food() { return $this->belongsTo(Food::class); }
+    public function alternatives() { return $this->hasMany(MenuItemAlternative::class)->orderBy('position'); }
 }

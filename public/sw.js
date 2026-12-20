@@ -5,7 +5,7 @@
  *   in Cache Storage. Le navigazioni vanno sempre in rete; offline si mostra /offline.html.
  * - L'aggiornamento si attiva solo quando la pagina lo chiede (SKIP_WAITING), dopo l'eventuale conferma.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `nutri-static-${VERSION}`;
 const PRECACHE = ['/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
     let data = {};
     try { data = event.data ? event.data.json() : {}; } catch (e) { /* ignora */ }
-    event.waitUntil(self.registration.showNotification(data.title || 'Nutri', {
+    event.waitUntil(self.registration.showNotification(data.title || 'Dott.ssa Patrizia Roscilli', {
         body: data.body || 'Hai un promemoria.', icon: '/icons/icon-192.png', data: { url: data.url || '/' },
     }));
 });

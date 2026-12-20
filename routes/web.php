@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\Pro\FoodController;
 use App\Http\Controllers\Pro\LabController;
 use App\Http\Controllers\Pro\MenuController;
 use App\Http\Controllers\Pro\PatientController;
@@ -9,6 +10,9 @@ use App\Http\Controllers\Pro\PortalAdminController;
 use App\Http\Controllers\Pro\PrescriptionController;
 use App\Http\Controllers\Pro\VisitController;
 use Illuminate\Support\Facades\Route;
+
+// Pagina pubblica raggiunta dal QR code della stampa: spiega come installare l'app sul telefono.
+Route::view('/installa', 'install')->name('install');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -31,6 +35,8 @@ Route::middleware(['auth', 'mfa'])->group(function () {
     Route::middleware('role:professional')->group(function () {
         Route::get('/home', [PatientController::class, 'home'])->name('pro.home');
         Route::get('/mfa/setup', [AuthController::class, 'mfaSetup'])->name('mfa.setup');
+        Route::get('/studio', [\App\Http\Controllers\Pro\StudioController::class, 'edit'])->name('studio.edit');
+        Route::patch('/studio', [\App\Http\Controllers\Pro\StudioController::class, 'update'])->name('studio.update');
         Route::post('/mfa/setup', [AuthController::class, 'mfaEnable']);
 
         Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
@@ -45,9 +51,13 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::post('/periods/{period}/events', [VisitController::class, 'storeEvent'])->name('periods.events');
         Route::patch('/periods/{period}/comparison', [VisitController::class, 'comparison'])->name('periods.comparison');
         Route::post('/patients/{patient}/lab-reports', [LabController::class, 'store'])->name('lab-reports.store');
+        Route::post('/patients/{patient}/lab-reports/read', [LabController::class, 'read'])->middleware('throttle:20,1')->name('lab-reports.read');
         Route::post('/patients/{patient}/invitations', [PortalAdminController::class, 'invite'])->name('patients.invite');
         Route::delete('/patients/{patient}/account', [PortalAdminController::class, 'revoke'])->name('patients.revoke');
         Route::post('/patients/{patient}/goals', [PortalAdminController::class, 'goals'])->name('patients.goals');
+        Route::get('/patients/{patient}/documenti/informativa-privacy.pdf', [\App\Http\Controllers\Pro\ConsentFormController::class, 'privacy'])->name('patients.privacy-form');
+        Route::get('/patients/{patient}/documenti/consenso-informato.pdf', [\App\Http\Controllers\Pro\ConsentFormController::class, 'consent'])->name('patients.consent-form');
+        Route::get('/allegati/{attachment}', [\App\Http\Controllers\Pro\AttachmentController::class, 'show'])->name('attachments.show');
         Route::post('/patients/{patient}/acknowledgements', [PortalAdminController::class, 'acknowledge'])->name('patients.acknowledge');
         Route::patch('/patient-events/{event}/review', [PortalAdminController::class, 'reviewEvent'])->name('patient-events.review');
 
@@ -59,6 +69,12 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         Route::put('/menu-versions/{version}', [MenuController::class, 'update'])->name('menu-versions.update');
         Route::post('/menu-versions/{version}/publish', [MenuController::class, 'publish'])->name('menu-versions.publish');
         Route::post('/menu-versions/{version}/duplicate', [MenuController::class, 'duplicate'])->name('menu-versions.duplicate');
+
+        Route::get('/foods', [FoodController::class, 'index'])->name('foods.index');
+        Route::post('/foods', [FoodController::class, 'store'])->name('foods.store');
+        Route::patch('/foods/{food}', [FoodController::class, 'update'])->name('foods.update');
+        Route::post('/foods/{food}/merge', [FoodController::class, 'merge'])->name('foods.merge');
+        Route::delete('/foods/{food}', [FoodController::class, 'destroy'])->name('foods.destroy');
     });
 
     // --- Portale paziente ---------------------------------------------------------------

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import DeviationEditor from '@/components/DeviationEditor.vue';
 import { fmtQty, MEAL_STATUS_LABELS } from '@/lib/format';
@@ -15,6 +15,39 @@ const busy = ref(false);
 const error = ref('');
 const m = () => props.meal;
 
+// Alternativa scelta per ogni alimento che ne ha (default: l'alimento principale).
+const choice = reactive<Record<number, string>>({});
+const loadChoices = () => {
+    for (const it of m().items) if (it.alternatives?.length) choice[it.ref] = m().log?.choices?.find((c: any) => c.ref === it.ref)?.food ?? it.food;
+};
+loadChoices();
+const choicesPayload = () => m().items
+    .filter((it: any) => it.alternatives?.length && choice[it.ref] && choice[it.ref] !== it.food)
+    .map((it: any) => ({ ref: it.ref, food: choice[it.ref] }));
+// Quote giornaliere da dichiarare in questo pasto (es. cucchiaini d'olio): obbligatorie se il pasto è consumato.
+const used = reactive<Record<string, number | null>>({});
+const loadUsed = () => {
+    for (const q of m().allowances ?? []) {
+        const v = m().log?.allowances?.find((a: any) => a.ref === q.ref)?.amount;
+        used[q.ref] = v !== undefined && v !== null ? Number(v) : null;
+    }
+};
+loadUsed();
+const needsAllowances = () => (m().allowances ?? []).length > 0;
+const missingAllowance = () => (m().allowances ?? []).find((q: any) => used[q.ref] === null) ?? null;
+const step = (q: any, d: number) => (used[q.ref] = Math.max(0, Math.round(((used[q.ref] ?? 0) + d) * 100) / 100));
+const allowancesPayload = () => (m().allowances ?? []).map((q: any) => ({ ref: q.ref, amount: String(used[q.ref] ?? 0) }));
+const fmtAmount = (n: number | string | null) => (n === null ? '—' : Number(n).toLocaleString('it-IT', { maximumFractionDigits: 2 }));
+const consumed = (status: string, extra: Record<string, unknown>) => {
+    if (needsAllowances() && missingAllowance()) {
+        const q = missingAllowance();
+        error.value = `Indica quanti ${q.measure} di ${q.food} hai usato (anche 0).`;
+        return;
+    }
+    send(status, { ...extra, choices: choicesPayload(), allowances: allowancesPayload() });
+};
+const chosenFor = (it: any) => m().log?.choices?.find((c: any) => c.ref === it.ref)?.food ?? null;
+
 const send = (status: string, extra: Record<string, unknown> = {}, quick = false) => {
     if (busy.value) return; // prevenzione doppio invio
     busy.value = true;
@@ -24,14 +57,17 @@ const send = (status: string, extra: Record<string, unknown> = {}, quick = false
         onSuccess: () => {
             emit('announce', `${m().label}: ${MEAL_STATUS_LABELS[status].toLowerCase()}`);
             mode.value = 'none';
+            loadChoices();
+            loadUsed();
             if (!quick) open.value = false;
         },
         onError: (errs) => (error.value = Object.values(errs)[0] as string ?? 'Salvataggio non riuscito, riprova.'),
         onFinish: () => (busy.value = false),
     });
 };
+// Con una quota da dichiarare (es. olio) la spunta apre il dettaglio: il dato serve al conteggio della giornata.
 const quickCheck = () => {
-    if (m().status === 'pending') send('followed', {}, true);
+    if (m().status === 'pending' && !needsAllowances()) send('followed', {}, true);
     else open.value = true;
 };
 const startModified = () => {
@@ -39,7 +75,7 @@ const startModified = () => {
     note.value = m().log?.note ?? '';
     deviations.value = m().log?.deviations?.map((d: any) => ({ ...d, quantity: d.quantity ?? '' })) ?? [];
 };
-const saveModified = () => send('modified', { note: note.value, deviations: deviations.value.map((d) => ({ ...d, quantity: d.quantity === '' ? null : d.quantity })) });
+const saveModified = () => consumed('modified', { note: note.value, deviations: deviations.value.map((d) => ({ ...d, quantity: d.quantity === '' ? null : d.quantity })) });
 const undo = () => router.delete(`/me/meals/${m().id}/log`, { preserveScroll: true, onSuccess: () => emit('announce', `${m().label}: registrazione annullata`) });
 
 const statusStyle: Record<string, string> = {
@@ -72,10 +108,43 @@ const statusStyle: Record<string, string> = {
         <div v-show="open" :id="`meal-${m().id}`" class="space-y-3 border-t border-slate-200 px-4 py-3">
             <ul class="space-y-1">
                 <li v-for="(it, i) in m().items" :key="i">
-                    <span class="font-medium">{{ it.food }}</span> <span class="text-slate-700">{{ fmtQty(it.quantity, it.unit, it.mode) }}</span>
+                    <template v-if="it.alternatives?.length && props.editable && !props.readonly">
+                        <fieldset>
+                            <legend class="sr-only">Cosa hai scelto al posto di {{ it.food }}?</legend>
+                            <label class="flex min-h-11 items-center gap-2">
+                                <input v-model="choice[it.ref]" type="radio" :name="`ch-${m().id}-${it.ref}`" :value="it.food" class="h-5 w-5" />
+                                <span><span class="font-medium">{{ it.food }}</span> <span class="text-slate-700">{{ fmtQty(it.quantity, it.unit, it.mode) }}</span></span>
+                            </label>
+                            <label v-for="(a, ai) in it.alternatives" :key="ai" class="flex min-h-11 items-center gap-2 pl-2">
+                                <input v-model="choice[it.ref]" type="radio" :name="`ch-${m().id}-${it.ref}`" :value="a.food" class="h-5 w-5" />
+                                <span><span class="text-slate-600">oppure</span> <span class="font-medium">{{ a.food }}</span> <span class="text-slate-700">{{ fmtQty(a.quantity, a.unit, a.mode) }}</span>
+                                    <span v-if="a.note" class="muted block">{{ a.note }}</span></span>
+                            </label>
+                        </fieldset>
+                    </template>
+                    <template v-else>
+                        <span class="font-medium">{{ it.food }}</span> <span class="text-slate-700">{{ fmtQty(it.quantity, it.unit, it.mode) }}</span>
+                        <span v-for="(a, ai) in it.alternatives ?? []" :key="ai" class="block pl-2 text-slate-700">oppure <span class="font-medium">{{ a.food }}</span> {{ fmtQty(a.quantity, a.unit, a.mode) }}</span>
+                    </template>
                     <div v-if="it.note" class="muted">{{ it.note }}</div>
+                    <div v-if="chosenFor(it)" class="text-sm text-green-800">✓ Hai scelto {{ chosenFor(it) }}</div>
                 </li>
             </ul>
+            <div v-for="q in m().allowances ?? []" :key="q.ref" class="rounded-lg border border-amber-200 bg-amber-50 p-2">
+                <template v-if="props.editable && !props.readonly">
+                    <p :id="`al-${m().id}-${q.ref}`" class="font-medium">{{ q.food }}: quanti {{ q.measure }} hai usato in questo pasto?</p>
+                    <p class="muted text-sm">Massimo {{ fmtAmount(q.max) }} {{ q.measure }} in tutta la giornata<span v-if="q.note"> · {{ q.note }}</span></p>
+                    <div class="mt-1 flex items-center gap-2" role="group" :aria-labelledby="`al-${m().id}-${q.ref}`">
+                        <button type="button" class="btn-secondary !min-h-11 !w-11 !px-0 text-xl" :aria-label="`Un ${q.measure} in meno`" :disabled="!used[q.ref]" @click="step(q, -1)">−</button>
+                        <output class="w-12 text-center text-xl font-semibold" aria-live="polite">{{ fmtAmount(used[q.ref]) }}</output>
+                        <button type="button" class="btn-secondary !min-h-11 !w-11 !px-0 text-xl" :aria-label="`Un ${q.measure} in più`" @click="step(q, 1)">+</button>
+                        <span class="text-sm">{{ q.measure }}</span>
+                        <button v-if="used[q.ref] === null" type="button" class="btn-secondary !min-h-9 !py-1 text-sm" @click="used[q.ref] = 0">Nessuno</button>
+                    </div>
+                </template>
+                <p v-else-if="m().log?.allowances?.length" class="text-sm">{{ q.food }}: {{ fmtAmount(m().log.allowances.find((a: any) => a.ref === q.ref)?.amount ?? null) }} {{ q.measure }}</p>
+                <p v-else class="text-sm">{{ q.food }}: indica quanti {{ q.measure }} usi (max {{ fmtAmount(q.max) }} al giorno)</p>
+            </div>
             <div v-if="m().log && (m().log.note || m().log.deviations.length)" class="rounded-lg bg-amber-50 p-2 text-sm">
                 <div v-for="(d, i) in m().log.deviations" :key="i">• {{ d.item_ref }} {{ d.actual_food ? '→ ' + d.actual_food : '' }} {{ d.quantity ? fmtQty(d.quantity, d.unit) : '' }}</div>
                 <div v-if="m().log.note">{{ m().log.note }}</div>
@@ -83,7 +152,7 @@ const statusStyle: Record<string, string> = {
 
             <template v-if="props.editable && !props.readonly">
                 <div v-if="mode === 'none'" class="grid gap-2 sm:grid-cols-3">
-                    <button type="button" class="btn-primary" :disabled="busy || !online" @click="send('followed')">Ho mangiato come prescritto</button>
+                    <button type="button" class="btn-primary" :disabled="busy || !online" @click="consumed('followed', {})">Ho mangiato come prescritto</button>
                     <button type="button" class="btn-secondary" :disabled="busy || !online" @click="startModified">Ho mangiato diversamente</button>
                     <button type="button" class="btn-secondary" :disabled="busy || !online" @click="mode = 'skipped'; note = ''">Ho saltato il pasto</button>
                 </div>
